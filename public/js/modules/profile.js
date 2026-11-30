@@ -178,9 +178,12 @@ export function openDeptBoss(dept) {
   const opts = shuffle([target.chinese, ...distractors]);
   const ans = opts.indexOf(target.chinese);
 
+  const alreadyCleared = appState.clearedDepts.includes(dept);
+  const rewardLabel = alreadyCleared ? '+15 XP 複習' : '+100 XP 首通';
+
   openModal(`
     <div class="flex items-center justify-between">
-      <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">⚔️ ${dept}專科魔王挑戰 (+100 XP)</span>
+      <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">⚔️ ${dept}專科魔王挑戰 (${rewardLabel})</span>
       <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
     <div class="p-4 rounded-xl bg-slate-900 text-white text-center space-y-1">
@@ -205,9 +208,13 @@ export function openDeptBoss(dept) {
 export function resolveBoss(dept, wordId, pick, ans) {
   closeModal();
   if (pick === ans) {
-    if (!appState.clearedDepts.includes(dept)) appState.clearedDepts.push(dept);
-    if (!appState.masteredIds.includes(wordId)) appState.masteredIds.push(wordId);
-    awardXP(100, `通過${dept}魔王挑戰`);
+    const firstClear = !appState.clearedDepts.includes(dept);
+    const newlyMastered = !appState.masteredIds.includes(wordId);
+    if (firstClear) appState.clearedDepts.push(dept);
+    if (newlyMastered) appState.masteredIds.push(wordId);
+
+    const bossXp = (firstClear ? 100 : 15) + (newlyMastered ? 10 : 0);
+    awardXP(bossXp, firstClear ? `首次通過${dept}魔王挑戰` : `複習通過${dept}魔王挑戰`);
     renderProfileModule();
   } else {
     const w = VOCAB_BANK.find((x) => x.id === wordId);

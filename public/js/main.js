@@ -7,7 +7,7 @@ import { ABBR_BANK } from './data/clinicalData.js';
 
 import {
   appState,
-  saveState,
+  saveLocalUIState,
   resetAppStateObject,
   ensureDailyReset,
   updateGlobalChrome,
@@ -132,7 +132,7 @@ export function switchTab(tab) {
   if (!TABS.includes(tab)) tab = 'morpheme';
   if (tab !== 'practice') stopDuelTimer();
   appState.activeTab = tab;
-  saveState();
+  saveLocalUIState();
 
   TABS.forEach((t) => {
     const viewEl = document.getElementById(`view-${t}`);
@@ -181,10 +181,9 @@ export function confirmReset() {
   resetAppStateObject();
   resetClinicalModuleState();
   resetMorphemeModuleState();
-  saveState();
   closeModal();
   switchTab(appState.activeTab);
-  showToast('已重置所有學習紀錄', 'info');
+  showToast('已重置目前學習紀錄', 'info');
 }
 
 // 註冊跨模組路由切換與帳號切換清理委派

@@ -7,6 +7,7 @@ import { BUILDER_CHALLENGES } from '../data/challengeData.js';
 import {
   appState,
   saveState,
+  saveLocalUIState,
   awardXP,
   recordDailyPracticeProgress,
   addErrorLog,
@@ -34,14 +35,14 @@ export function speakExampleSentence() {
 // -------------------------------------------------------------------------
 export function switchMorphemeSub(sub) {
   appState.morphemeSub = sub;
-  saveState();
+  saveLocalUIState();
   renderMorphemeModule();
 }
 
 export function toggleMorphemeRandomMode() {
   appState.morphemeRandomMode = !appState.morphemeRandomMode;
   morphemeRandomHistory = [];
-  saveState();
+  saveLocalUIState();
   renderMorphemeStage();
   showToast(
     appState.morphemeRandomMode ? '🎲 已開啟隨機順序學習模式' : '已切換為依序瀏覽模式',
@@ -72,7 +73,7 @@ export function pickRandomMorphemeWord(silent = false) {
   morphemeRandomHistory.push(picked.id);
   appState.selectedWordId = picked.id;
   appState.selectedMorphemeIdx = 0;
-  saveState();
+  saveLocalUIState();
   if (!silent) {
     renderMorphemeStage();
   }
@@ -119,14 +120,14 @@ export function setMorphemeDept(dept) {
     appState.selectedWordId = picked.id;
     appState.selectedMorphemeIdx = 0;
   }
-  saveState();
+  saveLocalUIState();
   renderMorphemeStage();
 }
 
 export function selectMorphemeWord(wordId) {
   appState.selectedWordId = wordId;
   appState.selectedMorphemeIdx = 0;
-  saveState();
+  saveLocalUIState();
   renderMorphemeStage();
 }
 
@@ -141,13 +142,13 @@ export function navigateWord(delta) {
   const nextIdx = (idx + delta + list.length) % list.length;
   appState.selectedWordId = list[nextIdx].id;
   appState.selectedMorphemeIdx = 0;
-  saveState();
+  saveLocalUIState();
   renderMorphemeStage();
 }
 
 export function selectMorphemePart(idx) {
   appState.selectedMorphemeIdx = idx;
-  saveState();
+  saveLocalUIState();
   renderMorphemeStage();
 }
 

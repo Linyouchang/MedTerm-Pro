@@ -6,13 +6,15 @@ import { ABBR_BANK, ABBR_CATEGORIES, ROLEPLAY_SCENARIOS } from '../data/clinical
 import {
   appState,
   saveState,
+  saveLocalUIState,
   awardXP,
+  deductXP,
   checkBadgeUnlocks,
   recordDailyPracticeProgress,
   addErrorLog,
   requestTabSwitch
 } from '../state.js';
-import { showToast, shuffle, escapeRegExp, refreshIcons } from '../utils.js';
+import { shuffle, escapeRegExp, refreshIcons } from '../utils.js';
 
 let abbrMode = 'bank'; // 'bank' | 'setup' | 'quiz' | 'summary'
 const aqConfig = { scope: '全部', type: 'mixed', count: 10 };
@@ -29,7 +31,7 @@ let aqState = {
 
 export function switchClinicalSub(sub) {
   appState.clinicalSub = sub;
-  saveState();
+  saveLocalUIState();
   renderClinicalModule();
 }
 
@@ -104,20 +106,20 @@ function renderAbbrBankView() {
 
 export function setAbbrCategory(cat) {
   appState.abbrCategoryFilter = cat;
-  saveState();
+  saveLocalUIState();
   renderAbbrBankView();
 }
 
 export function toggleMasteredAbbr(abbrId) {
+  if (!abbrId) return;
   const idx = appState.masteredAbbrIds.indexOf(abbrId);
   if (idx >= 0) {
     appState.masteredAbbrIds.splice(idx, 1);
-    showToast('已取消縮寫掌握標記', 'info');
+    deductXP(5, '取消縮寫掌握');
   } else {
     appState.masteredAbbrIds.push(abbrId);
     awardXP(5, '掌握臨床縮寫');
   }
-  saveState();
   renderAbbrBankView();
 }
 
@@ -688,10 +690,16 @@ export function pickRoleplayOption(idx) {
   rpStep += 1;
 
   if (rpStep >= sc.turns.length) {
-    if (!appState.completedRoleplays.includes(sc.id)) appState.completedRoleplays.push(sc.id);
-    awardXP(20, `完成「${sc.title}」對話演練`);
+    const firstTime = !appState.completedRoleplays.includes(sc.id);
+    if (firstTime) {
+      appState.completedRoleplays.push(sc.id);
+      awardXP(20, `首次完成「${sc.title}」對話演練`);
+    } else {
+      awardXP(10, `複習完成「${sc.title}」對話演練`);
+    }
+  } else {
+    saveState();
   }
-  saveState();
   renderRoleplayView();
   refreshIcons();
 }

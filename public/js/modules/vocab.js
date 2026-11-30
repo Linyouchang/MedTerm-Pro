@@ -3,8 +3,8 @@
 // =========================================================================
 
 import { VOCAB_BANK, DEPARTMENTS } from '../data/vocabData.js';
-import { appState, saveState, awardXP } from '../state.js';
-import { showToast, refreshIcons } from '../utils.js';
+import { appState, saveLocalUIState, awardXP, deductXP } from '../state.js';
+import { refreshIcons } from '../utils.js';
 import { renderMorphemeStage } from './morpheme.js';
 
 export function renderVocabModule() {
@@ -34,26 +34,26 @@ export function renderVocabModule() {
 
 export function setVocabDept(dept) {
   appState.vocabDeptFilter = dept;
-  saveState();
+  saveLocalUIState();
   renderVocabModule();
 }
 
 export function setMasteryFilter(mode) {
   appState.vocabMasteryFilter = mode;
-  saveState();
+  saveLocalUIState();
   renderVocabModule();
 }
 
 export function toggleMasteredWord(wordId) {
+  if (!wordId) return;
   const idx = appState.masteredIds.indexOf(wordId);
   if (idx >= 0) {
     appState.masteredIds.splice(idx, 1);
-    showToast('已取消單字掌握標記', 'info');
+    deductXP(10, '取消單字掌握');
   } else {
     appState.masteredIds.push(wordId);
     awardXP(10, '掌握醫學單字');
   }
-  saveState();
   if (appState.activeTab === 'morpheme') renderMorphemeStage();
   if (appState.activeTab === 'vocab') renderVocabList();
 }
