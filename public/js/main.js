@@ -10,7 +10,8 @@ import {
   updateGlobalChrome,
   mergeCloudData,
   removeErrorLog,
-  setTabSwitchHandler
+  setTabSwitchHandler,
+  setAccountContextChangeHandler
 } from './state.js';
 
 import {
@@ -183,8 +184,13 @@ export function confirmReset() {
   showToast('已重置所有學習紀錄', 'info');
 }
 
-// 註冊跨模組路由切換委派
+// 註冊跨模組路由切換與帳號切換清理委派
 setTabSwitchHandler(switchTab);
+setAccountContextChangeHandler(() => {
+  stopDuelTimer();
+  resetClinicalModuleState();
+  resetMorphemeModuleState();
+});
 
 // 掛載 HTML inline 事件處理器至 window 全域命名空間
 if (typeof window !== 'undefined') {

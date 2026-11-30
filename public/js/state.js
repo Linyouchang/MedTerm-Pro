@@ -1,11 +1,22 @@
 // =========================================================================
-// 核心狀態層：LocalStorage 持久化、XP 等級曲線、連續簽到、徽章系統與錯題本管理
+// 核心狀態層：依帳號 UID 隔離之 LocalStorage 持久化、XP 等級曲線、簽到與徽章系統
 // =========================================================================
 
 import { LEVEL_CURVE } from './data/challengeData.js';
 import { showToast, openModal } from './utils.js';
 
-export const STORAGE_KEY = 'medterm_pro_v4_state';
+export const GUEST_STORAGE_KEY = 'medterm_pro_v4_guest';
+export const USER_STORAGE_PREFIX = 'medterm_pro_v4_user_';
+
+let _activeUser = null; // null 代表訪客模式；已登入時為 { uid, displayName, email, photoURL }
+
+export function getActiveUser() {
+  return _activeUser;
+}
+
+export function getStorageKeyForUid(uid = _activeUser?.uid) {
+  return uid ? `${USER_STORAGE_PREFIX}${uid}` : GUEST_STORAGE_KEY;
+}
 
 export function getLocalDateKey(date = new Date()) {
   const y = date.getFullYear();
@@ -64,11 +75,10 @@ export const BADGES = [
   { id: 'b-comm', icon: '💬', title: '護病溝通師', desc: '完成任一臨床對話角色扮演情境', check: (s) => s.completedRoleplays.length >= 1 }
 ];
 
+/**
+ * 建立全新乾淨初始狀態（0 XP 起算，讓每個新帳號獨立累積經驗）
+ */
 export function buildInitialState() {
-  const d1 = new Date();
-  d1.setDate(d1.getDate() - 1);
-  const d2 = new Date();
-  d2.setDate(d2.getDate() - 2);
   return {
     activeTab: 'morpheme',
     morphemeSub: 'builder',
@@ -80,40 +90,32 @@ export function buildInitialState() {
     vocabDeptFilter: '全部',
     vocabMasteryFilter: 'all',
     abbrCategoryFilter: '全部',
-    xp: 60,
-    masteredIds: ['gastroenteritis', 'dyspnea'],
-    masteredAbbrIds: ['abbr-npo', 'abbr-prn', 'abbr-stat'],
+    xp: 0,
+    masteredIds: [],
+    masteredAbbrIds: [],
     builderSolvedIds: [],
     builderSolvedCount: 0,
     builderBestStreak: 0,
     duelBestScore: 0,
     duelCompletedCount: 0,
-    checkinDates: [getLocalDateKey(d2), getLocalDateKey(d1)],
+    checkinDates: [],
     dailyProgressDate: getLocalDateKey(),
     dailyAnsweredCount: 0,
-    totalAnswered: 5,
-    totalCorrect: 4,
+    totalAnswered: 0,
+    totalCorrect: 0,
     abbrQuizzesCompleted: 0,
     completedRoleplays: [],
     clearedDepts: [],
     unlockedBadges: [],
-    errorLog: [
-      {
-        id: 'err-init-1',
-        type: '臨床縮寫',
-        refId: 'abbr-qid',
-        title: 'QID (每日四次)',
-        detail: 'Quater In Die — 通常為三餐與睡前，不同於 q6h（每 6 小時一次）。',
-        stage: '20分鐘'
-      }
-    ]
+    errorLog: [],
+    resetAt: 0
   };
 }
 
-function loadState() {
+function readLocalStateByKey(storageKey) {
   try {
     if (typeof localStorage === 'undefined') return buildInitialState();
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKey);
     if (!raw) return buildInitialState();
     const parsed = JSON.parse(raw);
     return { ...buildInitialState(), ...parsed };
@@ -122,15 +124,21 @@ function loadState() {
   }
 }
 
-export const appState = loadState();
+export const appState = readLocalStateByKey(GUEST_STORAGE_KEY);
 
 let _suppressCloudSync = false;
 let _cloudSyncHandler = null;
+let _cloudOverwriteHandler = null;
 let _tabSwitchHandler = null;
 let _errorLogChangeHandler = null;
+let _accountContextChangeHandler = null;
 
 export function setCloudSyncHandler(fn) {
   _cloudSyncHandler = fn;
+}
+
+export function setCloudOverwriteHandler(fn) {
+  _cloudOverwriteHandler = fn;
 }
 
 export function setTabSwitchHandler(fn) {
@@ -147,28 +155,92 @@ export function setErrorLogChangeHandler(fn) {
   _errorLogChangeHandler = fn;
 }
 
+export function setAccountContextChangeHandler(fn) {
+  _accountContextChangeHandler = fn;
+}
+
 /**
- * 重置 appState 屬性（維持同一個物件參考，避免跨模組與 window.appState 脫鉤）
+ * 原地替換 appState 內容，確保所有 ES Module 與 window.appState 參考保持同步
+ */
+function replaceAppStateInPlace(nextData) {
+  const clean = { ...buildInitialState(), ...nextData };
+  // 清除非狀態欄位（例如 Firestore 儲存的 email / displayName / updatedAt）
+  delete clean.email;
+  delete clean.displayName;
+  delete clean.updatedAt;
+
+  Object.keys(appState).forEach((k) => delete appState[k]);
+  Object.assign(appState, clean);
+}
+
+/**
+ * 切換目前作用的帳號身分（登入、換帳號或登出回訪客模式）
+ * 只會讀取該 UID 專屬的本機快取（或訪客快取），絕不混入前一位使用者的進度
+ */
+export function switchAccountSession(userInfo = null) {
+  const prevTab = appState.activeTab || 'morpheme';
+  _activeUser = userInfo
+    ? {
+        uid: userInfo.uid,
+        displayName: userInfo.displayName || '',
+        email: userInfo.email || '',
+        photoURL: userInfo.photoURL || ''
+      }
+    : null;
+
+  const targetKey = getStorageKeyForUid(_activeUser?.uid);
+  const isolatedLocal = readLocalStateByKey(targetKey);
+  isolatedLocal.activeTab = prevTab;
+
+  _suppressCloudSync = true;
+  replaceAppStateInPlace(isolatedLocal);
+  ensureDailyReset();
+  saveState();
+  _suppressCloudSync = false;
+
+  if (typeof _accountContextChangeHandler === 'function') {
+    _accountContextChangeHandler(_activeUser);
+  }
+  requestTabSwitch(appState.activeTab || 'morpheme');
+}
+
+/**
+ * 重置「目前登入帳號」或「目前訪客」的學習紀錄（若已登入會同步覆寫雲端紀錄）
  */
 export function resetAppStateObject() {
+  const key = getStorageKeyForUid(_activeUser?.uid);
+  const fresh = {
+    ...buildInitialState(),
+    resetAt: Date.now()
+  };
+
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    localStorage.setItem(key, JSON.stringify(fresh));
   } catch (e) {
     // Ignore storage errors
   }
-  const fresh = buildInitialState();
-  Object.keys(appState).forEach((k) => delete appState[k]);
-  Object.assign(appState, fresh);
+
+  _suppressCloudSync = true;
+  replaceAppStateInPlace(fresh);
+  updateGlobalChrome();
+  _suppressCloudSync = false;
+
+  if (_activeUser && typeof _cloudOverwriteHandler === 'function') {
+    _cloudOverwriteHandler(appState);
+  }
 }
 
 export function saveState() {
+  const key = getStorageKeyForUid(_activeUser?.uid);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, JSON.stringify(appState));
+    }
   } catch (e) {
     // Ignore storage quota errors in restricted preview frames
   }
   updateGlobalChrome();
-  if (!_suppressCloudSync) {
+  if (!_suppressCloudSync && _activeUser) {
     if (typeof _cloudSyncHandler === 'function') {
       _cloudSyncHandler(appState);
     } else if (typeof window !== 'undefined' && typeof window.syncStateToCloud === 'function') {
@@ -177,8 +249,37 @@ export function saveState() {
   }
 }
 
+/**
+ * 將雲端該帳號（同一個 UID）的資料載入並與同帳號的離線快取合併
+ * 注意：呼叫前已經透過 switchAccountSession(user) 隔離為同一個 UID，不會跨帳號混用
+ */
 export function mergeCloudData(cloud) {
   if (!cloud || typeof cloud !== 'object') return;
+
+  const cloudResetAt = typeof cloud.resetAt === 'number' ? cloud.resetAt : 0;
+  const localResetAt = typeof appState.resetAt === 'number' ? appState.resetAt : 0;
+
+  // 若雲端曾經在其他裝置執行過重置且時間較新，直接以雲端最新紀錄為準
+  if (cloudResetAt > localResetAt) {
+    const keepTab = appState.activeTab || 'morpheme';
+    _suppressCloudSync = true;
+    replaceAppStateInPlace({ ...cloud, activeTab: keepTab });
+    ensureDailyReset();
+    saveState();
+    _suppressCloudSync = false;
+    requestTabSwitch(appState.activeTab || 'morpheme');
+    return;
+  }
+
+  // 若本機剛剛執行過較新的重置，保留本機重置結果並同步回雲端
+  if (localResetAt > cloudResetAt) {
+    if (_activeUser && typeof _cloudOverwriteHandler === 'function') {
+      _cloudOverwriteHandler(appState);
+    }
+    requestTabSwitch(appState.activeTab || 'morpheme');
+    return;
+  }
+
   const unionArr = (a, b) =>
     Array.from(new Set([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]));
 
@@ -215,6 +316,7 @@ export function mergeCloudData(cloud) {
   }
 
   _suppressCloudSync = true;
+  ensureDailyReset();
   saveState();
   _suppressCloudSync = false;
   requestTabSwitch(appState.activeTab || 'morpheme');

@@ -1,11 +1,12 @@
 // =========================================================================
-// 功能模組 5：成就檔案 (等級進度、簽到月曆、專科魔王挑戰、徽章牆與重置)
+// 功能模組 5：成就檔案 (帳號歸屬、等級進度、簽到月曆、專科魔王挑戰、徽章牆與重置)
 // =========================================================================
 
 import { VOCAB_BANK } from '../data/vocabData.js';
 import { ABBR_BANK } from '../data/clinicalData.js';
 import {
   appState,
+  getActiveUser,
   getLevelInfo,
   calculateStreak,
   getLocalDateKey,
@@ -14,9 +15,73 @@ import {
   awardXP,
   addErrorLog
 } from '../state.js';
-import { shuffle, openModal, closeModal, showToast } from '../utils.js';
+import { shuffle, openModal, closeModal, showToast, refreshIcons } from '../utils.js';
+
+function escapeHtmlBasic(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderAccountBanner() {
+  const banner = document.getElementById('profile-account-banner');
+  if (!banner) return;
+
+  const user = getActiveUser();
+  if (user) {
+    const name = escapeHtmlBasic(user.displayName || 'Google 使用者');
+    const email = escapeHtmlBasic(user.email || '');
+    const avatar = user.photoURL
+      ? `<img src="${escapeHtmlBasic(user.photoURL)}" alt="${name}" class="w-9 h-9 rounded-full object-cover border border-teal-200 shrink-0" />`
+      : `<span class="w-9 h-9 rounded-full bg-teal-600 text-white text-sm font-bold flex items-center justify-center shrink-0">${name.charAt(0).toUpperCase()}</span>`;
+
+    banner.innerHTML = `
+      <div class="flex items-center gap-3 min-w-0">
+        ${avatar}
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-900 truncate">${name}</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">☁️ 帳號專屬紀錄同步中</span>
+          </div>
+          <div class="text-[11px] text-slate-500 truncate">${email || '已綁定專屬雲端經驗值與學習進度'}</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="signInWithGoogle()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-700 hover:text-teal-700 text-xs font-bold transition cursor-pointer">
+          切換帳號
+        </button>
+        <button onclick="signOutFirebase()" class="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-rose-200 hover:bg-rose-50 text-slate-500 hover:text-rose-600 text-xs font-semibold transition cursor-pointer">
+          登出
+        </button>
+      </div>
+    `;
+  } else {
+    banner.innerHTML = `
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+          <i data-lucide="user" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-slate-800">本機訪客模式（未登入）</span>
+            <span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-semibold">僅儲存於此瀏覽器</span>
+          </div>
+          <div class="text-[11px] text-slate-500">登入不同 Google 帳號即可各自獨立保存經驗值（XP）、簽到天數與學習紀錄</div>
+        </div>
+      </div>
+      <button onclick="signInWithGoogle()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition cursor-pointer shrink-0">
+        <i data-lucide="cloud" class="w-3.5 h-3.5"></i> 登入專屬帳號
+      </button>
+    `;
+  }
+  refreshIcons();
+}
 
 export function renderProfileModule() {
+  renderAccountBanner();
+
   const lv = getLevelInfo(appState.xp);
   const streak = calculateStreak(appState.checkinDates);
   const acc =
@@ -176,10 +241,15 @@ function renderBadgesWall() {
 }
 
 export function openResetModal() {
+  const user = getActiveUser();
+  const targetLabel = user
+    ? `目前登入帳號「${escapeHtmlBasic(user.displayName || user.email)}」的雲端與本機紀錄`
+    : '目前「本機訪客模式」的學習紀錄（不會影響其他已登入帳號）';
+
   openModal(`
     <div class="space-y-2">
-      <h3 class="font-bold text-base text-slate-900">重置所有學習紀錄？</h3>
-      <p class="text-xs text-slate-500">將清除目前經驗值、簽到天數、已掌握單字與縮寫、錯題本並恢復預設狀態。</p>
+      <h3 class="font-bold text-base text-slate-900">重置目前學習紀錄？</h3>
+      <p class="text-xs text-slate-500 leading-relaxed">將清除${targetLabel}（包含經驗值、簽到天數、已掌握單字與縮寫、錯題本）並歸零重新計算。</p>
     </div>
     <div class="flex justify-end gap-2 pt-2">
       <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer">取消</button>

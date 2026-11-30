@@ -1,8 +1,14 @@
 // =========================================================================
-// 雲端服務層：Firebase Auth (Google Popup + Redirect 備援) 與 Firestore 即時同步
+// 雲端服務層：Firebase Auth 多帳號獨立切換與 Firestore 專屬紀錄同步
 // =========================================================================
 
-import { appState, mergeCloudData, setCloudSyncHandler } from './state.js';
+import {
+  appState,
+  mergeCloudData,
+  switchAccountSession,
+  setCloudSyncHandler,
+  setCloudOverwriteHandler
+} from './state.js';
 import { showToast, refreshIcons } from './utils.js';
 
 const firebaseConfig = {
@@ -33,38 +39,39 @@ function updateAuthUI(user) {
       : `<span class="w-6 h-6 rounded-full bg-teal-600 text-white text-[11px] font-bold flex items-center justify-center">${displayName.charAt(0).toUpperCase()}</span>`;
 
     container.innerHTML = `
-      <div class="flex items-center gap-1.5 pl-1.5 pr-2 py-1 rounded-xl bg-slate-100 border border-slate-200/80">
+      <div class="flex items-center gap-1 sm:gap-1.5 pl-1.5 pr-2 py-1 rounded-xl bg-slate-100 border border-slate-200/80">
         ${avatar}
-        <span class="hidden md:inline text-xs font-semibold text-slate-700 max-w-[96px] truncate">${displayName}</span>
-        <button onclick="signOutFirebase()" class="text-[11px] font-bold text-slate-500 hover:text-rose-600 px-1.5 py-0.5 rounded-md hover:bg-white transition cursor-pointer" title="登出雲端帳號">登出</button>
+        <span class="hidden md:inline text-xs font-semibold text-slate-700 max-w-[92px] truncate" title="${displayName}">${displayName}</span>
+        <button onclick="signInWithGoogle()" ${isSigningIn ? 'disabled' : ''} class="text-[11px] font-bold text-teal-700 hover:text-teal-800 px-1.5 py-0.5 rounded-md hover:bg-white transition cursor-pointer" title="切換其他 Google 帳號（各自獨立紀錄經驗值）">切換</button>
+        <button onclick="signOutFirebase()" class="text-[11px] font-bold text-slate-500 hover:text-rose-600 px-1.5 py-0.5 rounded-md hover:bg-white transition cursor-pointer" title="登出並切回本機訪客模式">登出</button>
       </div>
     `;
   } else {
     container.innerHTML = `
       <button id="btn-google-signin" onclick="signInWithGoogle()" ${isSigningIn ? 'disabled' : ''}
         class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer"
-        title="使用 Google 帳號登入並同步學習進度至雲端">
+        title="使用 Google 帳號登入，依帳號獨立儲存經驗值與學習進度">
         <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
-        <span class="hidden sm:inline">${isSigningIn ? '登入中...' : '雲端登入'}</span>
+        <span class="hidden sm:inline">${isSigningIn ? '登入中...' : '帳號登入'}</span>
       </button>
     `;
   }
   refreshIcons();
 }
 
-async function writeCloudSnapshot(stateObj) {
-  if (!currentUser || !stateObj || !db || !firebaseSdk) return;
+async function writeCloudSnapshot(stateObj, targetUser = currentUser, merge = true) {
+  if (!targetUser || !stateObj || !db || !firebaseSdk) return;
   try {
     const { doc, setDoc } = firebaseSdk;
     await setDoc(
-      doc(db, 'users', currentUser.uid),
+      doc(db, 'users', targetUser.uid),
       {
         ...stateObj,
-        email: currentUser.email || '',
-        displayName: currentUser.displayName || '',
+        email: targetUser.email || '',
+        displayName: targetUser.displayName || '',
         updatedAt: new Date().toISOString()
       },
-      { merge: true }
+      { merge }
     );
   } catch (err) {
     console.error('[Firebase] 雲端寫入失敗:', err);
@@ -74,8 +81,21 @@ async function writeCloudSnapshot(stateObj) {
 
 export function syncStateToCloud(stateObj) {
   if (!currentUser) return;
+  const snapshotUser = currentUser;
+  const snapshotCopy = JSON.parse(JSON.stringify(stateObj));
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => writeCloudSnapshot(stateObj), 600);
+  syncTimer = setTimeout(() => {
+    if (currentUser && currentUser.uid === snapshotUser.uid) {
+      writeCloudSnapshot(snapshotCopy, snapshotUser, true);
+    }
+  }, 600);
+}
+
+export async function overwriteCloudSnapshot(stateObj) {
+  if (!currentUser) return;
+  clearTimeout(syncTimer);
+  const snapshotCopy = JSON.parse(JSON.stringify(stateObj));
+  await writeCloudSnapshot(snapshotCopy, currentUser, false);
 }
 
 export async function signInWithGoogle() {
@@ -85,7 +105,8 @@ export async function signInWithGoogle() {
   }
   if (isSigningIn) return;
   isSigningIn = true;
-  updateAuthUI(null);
+  clearTimeout(syncTimer);
+  updateAuthUI(currentUser);
 
   const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = firebaseSdk;
   const provider = new GoogleAuthProvider();
@@ -93,7 +114,10 @@ export async function signInWithGoogle() {
 
   try {
     const result = await signInWithPopup(auth, provider);
-    showToast(`☁️ 歡迎回來，${result.user.displayName || '同學'}！已啟用雲端同步`, 'success');
+    showToast(
+      `☁️ 已切換至 ${result.user.displayName || result.user.email || '雲端帳號'} 的專屬學習紀錄`,
+      'success'
+    );
   } catch (err) {
     if (
       err.code === 'auth/popup-blocked' ||
@@ -109,7 +133,7 @@ export async function signInWithGoogle() {
       err.code === 'auth/cancelled-popup-request' ||
       err.code === 'auth/popup-closed-by-user'
     ) {
-      showToast('已關閉登入視窗，若需登入請再點一次', 'info');
+      showToast('已關閉帳號選擇視窗', 'info');
     } else {
       console.error('[Firebase] Google 登入失敗:', err);
       showToast(`登入失敗：${err.code || err.message}`, 'warning');
@@ -122,9 +146,10 @@ export async function signInWithGoogle() {
 
 export async function signOutFirebase() {
   if (!auth || !firebaseSdk) return;
+  clearTimeout(syncTimer);
   try {
     await firebaseSdk.signOut(auth);
-    showToast('已登出雲端帳號，切換回本機儲存模式', 'info');
+    showToast('已登出帳號，切換回本機訪客獨立紀錄', 'info');
   } catch (err) {
     console.error('[Firebase] 登出失敗:', err);
   }
@@ -132,6 +157,7 @@ export async function signOutFirebase() {
 
 export async function initFirebaseCloudSync() {
   setCloudSyncHandler(syncStateToCloud);
+  setCloudOverwriteHandler(overwriteCloudSnapshot);
 
   try {
     const [appMod, analyticsMod, authMod, firestoreMod] = await Promise.all([
@@ -160,7 +186,10 @@ export async function initFirebaseCloudSync() {
       .getRedirectResult(auth)
       .then((result) => {
         if (result?.user) {
-          showToast(`☁️ 歡迎回來，${result.user.displayName || '同學'}！已啟用雲端同步`, 'success');
+          showToast(
+            `☁️ 已載入 ${result.user.displayName || result.user.email || '雲端帳號'} 的專屬學習紀錄`,
+            'success'
+          );
         }
       })
       .catch((err) => {
@@ -168,25 +197,38 @@ export async function initFirebaseCloudSync() {
       });
 
     authMod.onAuthStateChanged(auth, async (user) => {
+      const previousUid = currentUser?.uid || null;
       currentUser = user;
+      clearTimeout(syncTimer);
       updateAuthUI(user);
 
       if (user) {
+        // 1. 先立即切換至該 UID 的專屬本機儲存空間，清空前一位使用者或訪客的畫面數據
+        switchAccountSession(user);
+
+        // 2. 讀取雲端該 UID 的專屬進度
         try {
           const ref = firestoreMod.doc(db, 'users', user.uid);
           const snap = await firestoreMod.getDoc(ref);
+          // 確認等待期間使用者未再次切換成其他帳號
+          if (!currentUser || currentUser.uid !== user.uid) return;
+
           if (snap.exists()) {
             mergeCloudData(snap.data());
+            await writeCloudSnapshot(appState, user, true);
           } else {
-            await writeCloudSnapshot(appState);
+            await writeCloudSnapshot(appState, user, false);
           }
         } catch (err) {
           console.error('[Firebase] 讀取雲端資料失敗:', err);
           showToast('讀取雲端進度失敗，請檢查 Firestore 規則', 'warning');
         }
+      } else if (previousUid !== null) {
+        // 從已登入狀態登出：立即切回獨立的本機訪客紀錄
+        switchAccountSession(null);
       }
     });
   } catch (err) {
-    console.warn('[Firebase] 離線或無法載入 Firebase SDK，維持本機儲存模式:', err);
+    console.warn('[Firebase] 離線或無法載入 Firebase SDK，維持本機訪客儲存模式:', err);
   }
 }
