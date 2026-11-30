@@ -899,9 +899,23 @@ function findMatchingWordsForMorpheme(csItem) {
 }
 
 export function renderCheatSheetModule() {
+  const counts = {
+    all: MORPHEME_CHEATSHEET.length,
+    prefix: MORPHEME_CHEATSHEET.filter((x) => x.type === 'prefix').length,
+    root: MORPHEME_CHEATSHEET.filter((x) => x.type === 'root').length,
+    suffix: MORPHEME_CHEATSHEET.filter((x) => x.type === 'suffix').length
+  };
+  const labels = {
+    all: `全部 (${counts.all})`,
+    prefix: `字首 Prefix (${counts.prefix})`,
+    root: `字根 Root (${counts.root})`,
+    suffix: `字尾 Suffix (${counts.suffix})`
+  };
+
   ['all', 'prefix', 'root', 'suffix'].forEach((cat) => {
     const btn = document.getElementById(`cs-cat-${cat}`);
     if (!btn) return;
+    btn.textContent = labels[cat];
     btn.className =
       cheatSheetState.category === cat
         ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer bg-slate-900 text-white'

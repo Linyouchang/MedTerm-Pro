@@ -87,6 +87,10 @@ function renderAbbrBankView() {
     let label = cat;
     if (cat === '全部') label = `全部 (${ABBR_BANK.length})`;
     else if (cat === '未掌握') label = `未掌握 (${ABBR_BANK.length - mCount})`;
+    else {
+      const catCount = ABBR_BANK.filter((x) => x.category === cat).length;
+      label = `${cat} (${catCount})`;
+    }
     return `
       <button onclick="setAbbrCategory('${cat}')"
         class="px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
@@ -117,8 +121,16 @@ export function toggleMasteredAbbr(abbrId) {
   renderAbbrBankView();
 }
 
+function buildAbbrRegex(abbr) {
+  const parts = abbr.includes(' / ')
+    ? [abbr, ...abbr.split(' / ').map((s) => s.trim())]
+    : [abbr];
+  const pattern = parts.map(escapeRegExp).join('|');
+  return new RegExp(`(?<![A-Za-z0-9])(${pattern})(?![A-Za-z0-9])`, 'g');
+}
+
 function highlightAbbrInText(sentence, abbr) {
-  const re = new RegExp(`(${escapeRegExp(abbr)})`, 'g');
+  const re = buildAbbrRegex(abbr);
   return sentence.replace(
     re,
     '<span class="px-1 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">$1</span>'
@@ -126,7 +138,7 @@ function highlightAbbrInText(sentence, abbr) {
 }
 
 function makeClozeSentence(sentence, abbr) {
-  const re = new RegExp(escapeRegExp(abbr), 'g');
+  const re = buildAbbrRegex(abbr);
   return sentence.replace(
     re,
     '<span class="inline-block px-2.5 py-0.5 mx-0.5 rounded-md bg-amber-100 border border-amber-300 text-amber-900 font-bold">____</span>'
@@ -159,12 +171,14 @@ export function renderAbbrGrid() {
   grid.innerHTML = filtered
     .map((a) => {
       const isM = appState.masteredAbbrIds.includes(a.id);
-      const catColor =
-        a.category === '給藥與醫囑'
-          ? 'bg-indigo-50 text-indigo-700'
-          : a.category === '評估與症狀'
-            ? 'bg-emerald-50 text-emerald-700'
-            : 'bg-amber-50 text-amber-700';
+      const catColorMap = {
+        '給藥與醫囑': 'bg-indigo-50 text-indigo-700',
+        '評估與症狀': 'bg-emerald-50 text-emerald-700',
+        '病歷與診斷': 'bg-amber-50 text-amber-700',
+        '檢驗與影像': 'bg-sky-50 text-sky-700',
+        '科室與時間頻率': 'bg-rose-50 text-rose-700'
+      };
+      const catColor = catColorMap[a.category] || 'bg-slate-100 text-slate-700';
       const cleanSpeak = a.full.replace(/\(.*?\)/g, '').trim().replace(/'/g, "\\'");
 
       return `
@@ -224,11 +238,15 @@ export function openAbbrQuizSetup() {
 
 function renderAbbrQuizSetup() {
   const unmasteredCount = ABBR_BANK.length - appState.masteredAbbrIds.length;
+  const categoryScopes = ABBR_CATEGORIES.filter((c) => c !== '全部' && c !== '未掌握').map(
+    (cat) => ({
+      id: cat,
+      label: `${cat} (${ABBR_BANK.filter((x) => x.category === cat).length})`
+    })
+  );
   const scopes = [
     { id: '全部', label: `全部縮寫 (${ABBR_BANK.length})` },
-    { id: '給藥與醫囑', label: '給藥與醫囑 (12)' },
-    { id: '評估與症狀', label: '評估與症狀 (12)' },
-    { id: '病歷與診斷', label: '病歷與診斷 (12)' },
+    ...categoryScopes,
     { id: '未掌握', label: `僅測驗未掌握 (${unmasteredCount})` }
   ];
   document.getElementById('aq-scope-options').innerHTML = scopes
@@ -265,7 +283,7 @@ function renderAbbrQuizSetup() {
     )
     .join('');
 
-  document.getElementById('aq-count-options').innerHTML = [5, 10, 15]
+  document.getElementById('aq-count-options').innerHTML = [5, 10, 15, 25]
     .map(
       (n) => `
         <button onclick="setAqConfig('count', ${n})"

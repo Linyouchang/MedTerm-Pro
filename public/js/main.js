@@ -2,6 +2,9 @@
 // 應用入口與路由層：全域分頁切換、DOM 事件橋接與應用程式啟動
 // =========================================================================
 
+import { VOCAB_BANK, MORPHEME_CHEATSHEET } from './data/vocabData.js';
+import { ABBR_BANK } from './data/clinicalData.js';
+
 import {
   appState,
   saveState,
@@ -279,7 +282,34 @@ if (typeof window !== 'undefined') {
   });
 }
 
+function syncDatasetCounters() {
+  const vLen = VOCAB_BANK.length;
+  const aLen = ABBR_BANK.length;
+  const cLen = MORPHEME_CHEATSHEET.length;
+
+  const setTxt = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+
+  setTxt('sidebar-vocab-count', String(vLen));
+  setTxt('sidebar-abbr-count', String(aLen));
+  setTxt('msub-cs-count', String(cLen));
+  setTxt('btn-dissect-vocab-count', `${vLen} 詞清單`);
+  setTxt('vocab-subtitle-count', String(vLen));
+  setTxt('vocab-total-summary', String(vLen));
+  setTxt('clinical-subtitle-count', String(aLen));
+  setTxt('csub-abbr-count', String(aLen));
+  setTxt('practice-vocab-count', String(vLen));
+  setTxt('practice-abbr-count', String(aLen));
+  setTxt('dict-sub-vocab', String(vLen));
+  setTxt('dict-sub-cs', String(cLen));
+  setTxt('dict-sub-abbr', String(aLen));
+  setTxt('dict-total-entries', `共收錄 ${vLen + cLen + aLen} 筆詞條`);
+}
+
 function bootstrapApp() {
+  syncDatasetCounters();
   initModalBackdrop();
   ensureDailyReset();
   if (appState.morphemeRandomMode) {

@@ -10,11 +10,13 @@ import { renderMorphemeStage } from './morpheme.js';
 export function renderVocabModule() {
   document.getElementById('vocab-dept-chips').innerHTML = DEPARTMENTS.map((d) => {
     const active = appState.vocabDeptFilter === d;
+    const count =
+      d === '全部' ? VOCAB_BANK.length : VOCAB_BANK.filter((w) => w.department === d).length;
     return `
       <button onclick="setVocabDept('${d}')"
         class="px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
           active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-        }">${d}</button>
+        }">${d} (${count})</button>
     `;
   }).join('');
 

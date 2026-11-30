@@ -2,7 +2,7 @@
 // 功能模組 5：成就檔案 (帳號歸屬、等級進度、簽到月曆、專科魔王挑戰、徽章牆與重置)
 // =========================================================================
 
-import { VOCAB_BANK } from '../data/vocabData.js';
+import { VOCAB_BANK, DEPARTMENTS } from '../data/vocabData.js';
 import { ABBR_BANK } from '../data/clinicalData.js';
 import {
   appState,
@@ -138,24 +138,26 @@ function renderMonthlyCalendar() {
 }
 
 function renderDepartmentTracks() {
-  const depts = ['內科', '外科', '婦產科', '兒科', '急重症'];
+  const depts = DEPARTMENTS.filter((d) => d !== '全部');
   document.getElementById('dept-progress-list').innerHTML = depts
     .map((d) => {
       const words = VOCAB_BANK.filter((w) => w.department === d);
       const done = words.filter((w) => appState.masteredIds.includes(w.id)).length;
-      const pct = Math.round((done / words.length) * 100);
+      const pct = words.length > 0 ? Math.round((done / words.length) * 100) : 0;
       const cleared = appState.clearedDepts.includes(d);
 
       return `
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2 flex flex-col justify-between">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="font-bold text-sm text-slate-900">${d}</span>
-              <span class="text-xs text-slate-500">${done}/${words.length} 詞 (${pct}%)</span>
-              ${cleared ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">👑 已通關</span>' : ''}
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-bold text-xs sm:text-sm text-slate-900">${d}</span>
+                ${cleared ? '<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">👑 已通關</span>' : ''}
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">${done}/${words.length} 詞 (${pct}%)</div>
             </div>
-            <button onclick="openDeptBoss('${d}')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-teal-600 hover:text-white border border-slate-200 text-xs font-semibold text-slate-700 transition cursor-pointer">
-              專科魔王挑戰
+            <button onclick="openDeptBoss('${d}')" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-teal-600 hover:text-white border border-slate-200 text-[11px] font-semibold text-slate-700 transition cursor-pointer shrink-0">
+              魔王挑戰
             </button>
           </div>
           <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
