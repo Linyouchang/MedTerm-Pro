@@ -20568,7 +20568,7 @@ function formatTime(sec) {
  * 轉義正規表示式特殊字元
  */
 function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\<script type="module" src="./js/main.js"></script>');
+return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 // --- [js/state.js] ---
