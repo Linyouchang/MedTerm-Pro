@@ -1,176 +1,294 @@
-import {
-  initFirebaseAuth,
-  loginWithGoogle,
-  logoutFirebase
-} from "./firebase.js";
+// =========================================================================
+// 應用入口與路由層：全域分頁切換、DOM 事件橋接與應用程式啟動
+// =========================================================================
+
 import {
   appState,
-  loadLocalState,
+  saveState,
+  resetAppStateObject,
+  ensureDailyReset,
+  updateGlobalChrome,
   mergeCloudData,
-  subscribeState
-} from "./state.js";
+  removeErrorLog,
+  setTabSwitchHandler
+} from './state.js';
+
+import {
+  initFirebaseCloudSync,
+  signInWithGoogle,
+  signOutFirebase,
+  syncStateToCloud
+} from './firebase.js';
+
+import {
+  speakUS,
+  showToast,
+  closeModal,
+  initModalBackdrop,
+  refreshIcons
+} from './utils.js';
+
+import {
+  speakCurrentWord,
+  speakExampleSentence,
+  switchMorphemeSub,
+  toggleMorphemeRandomMode,
+  pickRandomMorphemeWord,
+  renderMorphemeModule,
+  setMorphemeDept,
+  selectMorphemeWord,
+  navigateWord,
+  selectMorphemePart,
+  jumpToMorpheme,
+  setBuilderFilter,
+  randomizeBuilderChallenge,
+  toggleBuilderBlockHints,
+  placeBuilderBlock,
+  removeBuilderSlot,
+  clearBuilderSlots,
+  handleBuilderDragStart,
+  handleBuilderDragEnd,
+  handleBuilderDragOver,
+  handleBuilderDragLeave,
+  handleBuilderDrop,
+  showBuilderHint,
+  checkBuilderAnswer,
+  revealBuilderAnswer,
+  nextBuilderChallenge,
+  setCheatSheetCategory,
+  selectCheatSheetItem,
+  renderCheatSheetGrid,
+  jumpToCheatSheetMorpheme,
+  resetMorphemeModuleState
+} from './modules/morpheme.js';
+
 import {
   renderVocabModule,
-  selectDept,
-  handleVocabSearch,
-  toggleOnlyUnmastered,
-  handleToggleMastered,
-  pronounceText
-} from "./modules/vocab.js";
+  setVocabDept,
+  setMasteryFilter,
+  renderVocabList,
+  toggleMasteredWord
+} from './modules/vocab.js';
+
 import {
-  renderMorphemeModule,
-  switchMorphemeSub,
-  analyzeTermInput,
-  pickSampleTerm
-} from "./modules/morpheme.js";
-import {
-  renderClinicalModule,
   switchClinicalSub,
-  selectAbbrCategory,
-  handleAbbrSearch,
-  selectRoleplayScenario
-} from "./modules/clinical.js";
+  jumpToClinicalAbbr,
+  renderClinicalModule,
+  setAbbrMode,
+  setAbbrCategory,
+  toggleMasteredAbbr,
+  renderAbbrGrid,
+  openAbbrQuizSetup,
+  setAqConfig,
+  launchAbbrQuiz,
+  submitAbbrQuizAns,
+  nextAbbrQuizQ,
+  selectRoleplay,
+  resetRoleplay,
+  pickRoleplayOption,
+  resetClinicalModuleState
+} from './modules/clinical.js';
+
 import {
+  stopDuelTimer,
   renderPracticeModule,
-  switchPracticeSub,
-  toggleBuilderPiece,
-  clearBuilderPieces,
-  checkBuilderAnswer,
-  nextBuilderChallenge,
-  answerConfusable,
-  nextConfusable
-} from "./modules/practice.js";
-import {
-  renderDictionaryModule,
-  handleDictInput,
-  submitDictSearch
-} from "./modules/dictionary.js";
+  startDailyQuiz,
+  endDailyQuiz,
+  submitDailyQuizAns,
+  nextDailyQuizQ,
+  startConfusableDuel,
+  exitConfusableDuel,
+  openConfusableReference,
+  submitDuelChoice,
+  nextDuelQuestion
+} from './modules/practice.js';
+
 import {
   renderProfileModule,
-  handleResetProgress
-} from "./modules/profile.js";
-import { escapeHtml } from "./utils.js";
+  openDeptBoss,
+  resolveBoss,
+  openResetModal
+} from './modules/profile.js';
 
-const TABS = ["vocab", "morpheme", "clinical", "practice", "dictionary", "profile"];
+import {
+  renderDictionaryModule,
+  setDictionaryType,
+  setDictionaryLetter,
+  quickDictSearch,
+  clearDictionarySearch,
+  onDictionarySearchInput
+} from './modules/dictionary.js';
 
-function renderActiveTab() {
-  TABS.forEach((tab) => {
-    const panel = document.getElementById(`panel-${tab}`);
-    const navBtn = document.querySelector(`.nav-btn[data-tab="${tab}"]`);
-    const isActive = appState.activeTab === tab;
-    if (panel) panel.classList.toggle("active", isActive);
-    if (navBtn) navBtn.classList.toggle("active", isActive);
-  });
+const TABS = ['morpheme', 'vocab', 'clinical', 'practice', 'profile', 'dictionary'];
 
-  switch (appState.activeTab) {
-    case "vocab":
-      renderVocabModule();
-      break;
-    case "morpheme":
-      renderMorphemeModule();
-      break;
-    case "clinical":
-      renderClinicalModule();
-      break;
-    case "practice":
-      renderPracticeModule();
-      break;
-    case "dictionary":
-      renderDictionaryModule();
-      break;
-    case "profile":
-      renderProfileModule();
-      break;
-  }
-}
-
+/**
+ * 全域分頁切換（同步桌機左側欄、平板頂部導覽、手機底部導覽）
+ */
 export function switchTab(tab) {
-  if (!TABS.includes(tab)) return;
+  if (!TABS.includes(tab)) tab = 'morpheme';
+  if (tab !== 'practice') stopDuelTimer();
   appState.activeTab = tab;
-  renderActiveTab();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  saveState();
+
+  TABS.forEach((t) => {
+    const viewEl = document.getElementById(`view-${t}`);
+    if (viewEl) viewEl.classList.toggle('hidden', t !== tab);
+
+    const dBtn = document.getElementById(`nav-desktop-${t}`);
+    if (dBtn) {
+      dBtn.className =
+        t === tab
+          ? 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold bg-teal-50 text-teal-800 transition cursor-pointer'
+          : 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition cursor-pointer';
+    }
+
+    const tBtn = document.getElementById(`nav-tablet-${t}`);
+    if (tBtn) {
+      tBtn.className =
+        t === tab
+          ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-teal-50 text-teal-800 transition cursor-pointer'
+          : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer';
+    }
+
+    const mBtn = document.getElementById(`nav-mobile-${t}`);
+    if (mBtn) {
+      mBtn.className =
+        t === tab
+          ? 'relative flex flex-col items-center justify-center gap-1 text-[10px] font-bold text-teal-700 cursor-pointer'
+          : 'relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold text-slate-400 hover:text-slate-700 cursor-pointer';
+    }
+  });
+
+  if (tab === 'morpheme') renderMorphemeModule();
+  if (tab === 'vocab') renderVocabModule();
+  if (tab === 'clinical') renderClinicalModule();
+  if (tab === 'practice') renderPracticeModule();
+  if (tab === 'profile') renderProfileModule();
+  if (tab === 'dictionary') renderDictionaryModule();
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  refreshIcons();
 }
 
-function updateHeaderStats() {
-  const xpEl = document.getElementById("header-xp");
-  if (xpEl) xpEl.textContent = `${appState.xp} XP`;
+/**
+ * 確認重置所有學習紀錄
+ */
+export function confirmReset() {
+  resetAppStateObject();
+  resetClinicalModuleState();
+  resetMorphemeModuleState();
+  saveState();
+  closeModal();
+  switchTab(appState.activeTab);
+  showToast('已重置所有學習紀錄', 'info');
 }
 
-function updateAuthUI(user) {
-  const authContainer = document.getElementById("auth-area");
-  if (!authContainer) return;
+// 註冊跨模組路由切換委派
+setTabSwitchHandler(switchTab);
 
-  if (user) {
-    const name = escapeHtml(user.displayName || user.email || "已登入");
-    const avatar = user.photoURL
-      ? `<img src="${escapeHtml(user.photoURL)}" alt="${name}" class="user-avatar" />`
-      : `<span class="user-avatar-fallback">${name.charAt(0).toUpperCase()}</span>`;
+// 掛載 HTML inline 事件處理器至 window 全域命名空間
+if (typeof window !== 'undefined') {
+  Object.assign(window, {
+    appState,
+    switchTab,
+    speakUS,
+    speakCurrentWord,
+    speakExampleSentence,
+    showToast,
+    closeModal,
+    openResetModal,
+    confirmReset,
+    mergeCloudData,
+    syncStateToCloud,
+    signInWithGoogle,
+    signOutFirebase,
+    // Tab 1: 字根學習
+    switchMorphemeSub,
+    toggleMorphemeRandomMode,
+    pickRandomMorphemeWord,
+    setMorphemeDept,
+    selectMorphemeWord,
+    navigateWord,
+    selectMorphemePart,
+    jumpToMorpheme,
+    setBuilderFilter,
+    randomizeBuilderChallenge,
+    toggleBuilderBlockHints,
+    placeBuilderBlock,
+    removeBuilderSlot,
+    clearBuilderSlots,
+    handleBuilderDragStart,
+    handleBuilderDragEnd,
+    handleBuilderDragOver,
+    handleBuilderDragLeave,
+    handleBuilderDrop,
+    showBuilderHint,
+    checkBuilderAnswer,
+    revealBuilderAnswer,
+    nextBuilderChallenge,
+    setCheatSheetCategory,
+    selectCheatSheetItem,
+    renderCheatSheetGrid,
+    jumpToCheatSheetMorpheme,
+    // Tab 2: 單字庫
+    setVocabDept,
+    setMasteryFilter,
+    renderVocabList,
+    toggleMasteredWord,
+    // Tab 3: 臨床縮寫與對話
+    switchClinicalSub,
+    jumpToClinicalAbbr,
+    setAbbrMode,
+    setAbbrCategory,
+    toggleMasteredAbbr,
+    renderAbbrGrid,
+    openAbbrQuizSetup,
+    setAqConfig,
+    launchAbbrQuiz,
+    submitAbbrQuizAns,
+    nextAbbrQuizQ,
+    selectRoleplay,
+    resetRoleplay,
+    pickRoleplayOption,
+    // Tab 4: 每日練習與易混淆對決
+    startDailyQuiz,
+    endDailyQuiz,
+    submitDailyQuizAns,
+    nextDailyQuizQ,
+    startConfusableDuel,
+    exitConfusableDuel,
+    openConfusableReference,
+    submitDuelChoice,
+    nextDuelQuestion,
+    removeErrorLog,
+    // Tab 5: 成就檔案與魔王挑戰
+    openDeptBoss,
+    resolveBoss,
+    // Tab 6: 醫學字典
+    setDictionaryType,
+    setDictionaryLetter,
+    quickDictSearch,
+    clearDictionarySearch,
+    onDictionarySearchInput
+  });
+}
 
-    authContainer.innerHTML = `
-      <div class="user-pill">
-        ${avatar}
-        <span class="user-name">${name}</span>
-        <button class="btn btn-sm btn-secondary" onclick="signOutFirebase()">登出</button>
-      </div>
-    `;
+function bootstrapApp() {
+  initModalBackdrop();
+  ensureDailyReset();
+  if (appState.morphemeRandomMode) {
+    pickRandomMorphemeWord(true);
+  }
+  updateGlobalChrome();
+  switchTab(appState.activeTab || 'morpheme');
+  refreshIcons();
+  initFirebaseCloudSync();
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', bootstrapApp);
   } else {
-    authContainer.innerHTML = `
-      <button class="btn btn-primary btn-sm" onclick="signInWithGoogle()">☁️ 雲端登入</button>
-    `;
-  }
-
-  if (appState.activeTab === "profile") {
-    renderProfileModule();
+    bootstrapApp();
   }
 }
-
-// 將 HTML onclick / oninput 需要的函式掛載到全域 window
-Object.assign(window, {
-  switchTab,
-  selectDept,
-  handleVocabSearch,
-  toggleOnlyUnmastered,
-  handleToggleMastered,
-  pronounceText,
-  switchMorphemeSub,
-  analyzeTermInput,
-  pickSampleTerm,
-  switchClinicalSub,
-  selectAbbrCategory,
-  handleAbbrSearch,
-  selectRoleplayScenario,
-  switchPracticeSub,
-  toggleBuilderPiece,
-  clearBuilderPieces,
-  checkBuilderAnswer,
-  nextBuilderChallenge,
-  answerConfusable,
-  nextConfusable,
-  handleDictInput,
-  submitDictSearch,
-  handleResetProgress,
-  signInWithGoogle: loginWithGoogle,
-  signOutFirebase: logoutFirebase
-});
-
-// 啟動應用程式與 Firebase 監聽
-window.addEventListener("DOMContentLoaded", () => {
-  loadLocalState();
-  updateHeaderStats();
-  subscribeState(() => {
-    updateHeaderStats();
-    if (appState.activeTab === "profile") {
-      renderProfileModule();
-    }
-  });
-
-  initFirebaseAuth({
-    onUserChanged: (user) => updateAuthUI(user),
-    onCloudDataLoaded: (data) => {
-      mergeCloudData(data);
-      renderActiveTab();
-    }
-  });
-
-  renderActiveTab();
-});

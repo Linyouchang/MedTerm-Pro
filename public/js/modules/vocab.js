@@ -1,156 +1,141 @@
-import { DEPARTMENTS, VOCAB_BANK } from "../data/vocabData.js";
-import { appState, toggleMastered } from "../state.js";
-import { escapeHtml, speakTerm, showToast } from "../utils.js";
+// =========================================================================
+// 功能模組 2：完整單字庫 (科別與掌握度篩選、即時搜尋、標記掌握)
+// =========================================================================
+
+import { VOCAB_BANK, DEPARTMENTS } from '../data/vocabData.js';
+import { appState, saveState, awardXP } from '../state.js';
+import { showToast, refreshIcons } from '../utils.js';
+import { renderMorphemeStage } from './morpheme.js';
 
 export function renderVocabModule() {
-  const container = document.getElementById("panel-vocab");
-  if (!container) return;
+  document.getElementById('vocab-dept-chips').innerHTML = DEPARTMENTS.map((d) => {
+    const active = appState.vocabDeptFilter === d;
+    return `
+      <button onclick="setVocabDept('${d}')"
+        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+          active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+        }">${d}</button>
+    `;
+  }).join('');
 
-  const filtered = VOCAB_BANK.filter((item) => {
-    if (appState.selectedDept !== "all" && item.dept !== appState.selectedDept) {
-      return false;
-    }
-    if (appState.onlyUnmastered && appState.masteredIds.includes(item.id)) {
-      return false;
-    }
-    if (appState.vocabSearch.trim()) {
-      const q = appState.vocabSearch.trim().toLowerCase();
-      const hay = `${item.term} ${item.zh} ${item.definition} ${item.morphemes
-        .map((m) => `${m.part} ${m.meaning}`)
-        .join(" ")}`.toLowerCase();
-      return hay.includes(q);
-    }
-    return true;
+  ['all', 'unmastered', 'mastered'].forEach((k) => {
+    const btn = document.getElementById(`mf-${k}`);
+    if (!btn) return;
+    btn.className =
+      appState.vocabMasteryFilter === k
+        ? 'px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition cursor-pointer'
+        : 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer';
   });
 
-  const deptChips = DEPARTMENTS.map(
-    (d) => `
-      <button
-        class="chip ${appState.selectedDept === d.id ? "active" : ""}"
-        onclick="selectDept('${d.id}')"
-      >
-        <span>${d.icon}</span> ${escapeHtml(d.name)}
-      </button>
-    `
-  ).join("");
-
-  const cardsHtml =
-    filtered.length === 0
-      ? `<div class="empty-state">找不到符合條件的醫學單字，請嘗試調整科別或關鍵字。</div>`
-      : filtered
-          .map((item) => {
-            const isMastered = appState.masteredIds.includes(item.id);
-            const deptObj = DEPARTMENTS.find((d) => d.id === item.dept);
-            const morphemeBadges = item.morphemes
-              .map(
-                (m) => `
-                  <span class="morpheme-tag morpheme-${m.type}" title="${escapeHtml(m.meaning)}">
-                    <strong>${escapeHtml(m.part)}</strong>
-                    <small>${escapeHtml(m.meaning)}</small>
-                  </span>
-                `
-              )
-              .join("");
-
-            return `
-              <article class="card vocab-card ${isMastered ? "is-mastered" : ""}">
-                <div class="vocab-card-header">
-                  <div>
-                    <div class="vocab-meta">
-                      <span class="badge badge-dept">${deptObj ? deptObj.icon + " " + escapeHtml(deptObj.name) : ""}</span>
-                      <span class="badge badge-level">${escapeHtml(item.level)}</span>
-                    </div>
-                    <h3 class="vocab-term">${escapeHtml(item.term)}</h3>
-                    <div class="vocab-ipa">${escapeHtml(item.ipa)} · <strong class="vocab-zh">${escapeHtml(item.zh)}</strong></div>
-                  </div>
-                  <div class="vocab-actions">
-                    <button
-                      class="icon-btn"
-                      title="聆聽發音"
-                      onclick="pronounceText('${escapeHtml(item.term)}')"
-                    >🔊</button>
-                    <button
-                      class="master-btn ${isMastered ? "mastered" : ""}"
-                      onclick="handleToggleMastered('${item.id}')"
-                    >
-                      ${isMastered ? "✓ 已掌握" : "＋ 標記掌握"}
-                    </button>
-                  </div>
-                </div>
-
-                <div class="morpheme-row">${morphemeBadges}</div>
-                <p class="vocab-def">${escapeHtml(item.definition)}</p>
-                <div class="vocab-example">
-                  <span class="example-label">臨床例句</span>
-                  <span>${escapeHtml(item.example)}</span>
-                  <button
-                    class="inline-audio-btn"
-                    title="朗讀例句"
-                    onclick="pronounceText('${escapeHtml(item.example.replace(/'/g, "\\'"))}')"
-                  >🔊</button>
-                </div>
-              </article>
-            `;
-          })
-          .join("");
-
-  container.innerHTML = `
-    <div class="section-header">
-      <div>
-        <h2>分科醫學單字庫</h2>
-        <p class="section-sub">共 ${VOCAB_BANK.length} 個核心臨床術語，已掌握 <strong>${appState.masteredIds.length}</strong> 個</p>
-      </div>
-      <div class="toolbar">
-        <input
-          type="search"
-          class="search-input"
-          placeholder="搜尋英文術語、中文或字根..."
-          value="${escapeHtml(appState.vocabSearch)}"
-          oninput="handleVocabSearch(this.value)"
-        />
-        <label class="toggle-label">
-          <input
-            type="checkbox"
-            ${appState.onlyUnmastered ? "checked" : ""}
-            onchange="toggleOnlyUnmastered(this.checked)"
-          />
-          只看未掌握
-        </label>
-      </div>
-    </div>
-
-    <div class="chip-bar">${deptChips}</div>
-    <div class="card-grid">${cardsHtml}</div>
-  `;
+  renderVocabList();
 }
 
-export function selectDept(deptId) {
-  appState.selectedDept = deptId;
+export function setVocabDept(dept) {
+  appState.vocabDeptFilter = dept;
+  saveState();
   renderVocabModule();
 }
 
-export function handleVocabSearch(value) {
-  appState.vocabSearch = value;
+export function setMasteryFilter(mode) {
+  appState.vocabMasteryFilter = mode;
+  saveState();
   renderVocabModule();
 }
 
-export function toggleOnlyUnmastered(checked) {
-  appState.onlyUnmastered = checked;
-  renderVocabModule();
-}
-
-export function handleToggleMastered(vocabId) {
-  const mastered = toggleMastered(vocabId);
-  const item = VOCAB_BANK.find((v) => v.id === vocabId);
-  if (item) {
-    showToast(
-      mastered ? `已標記「${item.term}」為已掌握 (+15 XP)` : `已取消「${item.term}」掌握標記`,
-      mastered ? "success" : "info"
-    );
+export function toggleMasteredWord(wordId) {
+  const idx = appState.masteredIds.indexOf(wordId);
+  if (idx >= 0) {
+    appState.masteredIds.splice(idx, 1);
+    showToast('已取消單字掌握標記', 'info');
+  } else {
+    appState.masteredIds.push(wordId);
+    awardXP(10, '掌握醫學單字');
   }
-  renderVocabModule();
+  saveState();
+  if (appState.activeTab === 'morpheme') renderMorphemeStage();
+  if (appState.activeTab === 'vocab') renderVocabList();
 }
 
-export function pronounceText(text) {
-  speakTerm(text);
+export function renderVocabList() {
+  document.getElementById('vocab-mastered-summary').textContent = appState.masteredIds.length;
+  document.getElementById('vocab-total-summary').textContent = VOCAB_BANK.length;
+
+  const q = (document.getElementById('vocab-search')?.value || '').trim().toLowerCase();
+  const filtered = VOCAB_BANK.filter((w) => {
+    const matchDept = appState.vocabDeptFilter === '全部' || w.department === appState.vocabDeptFilter;
+    const isM = appState.masteredIds.includes(w.id);
+    const matchMaster =
+      appState.vocabMasteryFilter === 'all' ||
+      (appState.vocabMasteryFilter === 'mastered' ? isM : !isM);
+    const matchQuery =
+      !q ||
+      w.term.toLowerCase().includes(q) ||
+      w.chinese.includes(q) ||
+      w.morphemes.some(
+        (m) => m.part.toLowerCase().includes(q) || m.meaning.toLowerCase().includes(q)
+      );
+    return matchDept && matchMaster && matchQuery;
+  });
+
+  const grid = document.getElementById('vocab-grid');
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-400">找不到符合條件的單字，請試試其他字根或科別篩選。</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered
+    .map((w) => {
+      const isM = appState.masteredIds.includes(w.id);
+      const pills = w.morphemes
+        .map((m) => {
+          const cls =
+            m.type === 'prefix'
+              ? 'bg-indigo-50 text-indigo-700'
+              : m.type === 'root'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-amber-50 text-amber-700';
+          return `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${cls}">${m.part}</span>`;
+        })
+        .join('');
+
+      return `
+        <div class="bg-white rounded-2xl border ${isM ? 'border-emerald-200/90' : 'border-slate-200/80'} p-4 flex flex-col justify-between gap-3 hover:border-teal-300 transition">
+          <div class="space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-bold text-base text-slate-900">${w.term}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">${w.department}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                  <span class="text-sm font-semibold text-teal-700">${w.chinese}</span>
+                  <span class="text-[11px] font-mono text-slate-400">${w.ipa}</span>
+                </div>
+              </div>
+              <button onclick="speakUS('${w.term}', 0.95)" class="w-9 h-9 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-600 hover:text-teal-700 flex items-center justify-center shrink-0 transition cursor-pointer" title="美式發音">
+                <i data-lucide="volume-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+            <div class="flex flex-wrap gap-1.5">${pills}</div>
+            <p class="text-xs text-slate-500 leading-relaxed bg-slate-50 rounded-lg px-2.5 py-2 border border-slate-100">${w.exampleSentence}</p>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
+            <button onclick="toggleMasteredWord('${w.id}')"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1 cursor-pointer ${
+                isM ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:bg-slate-100'
+              }">
+              <i data-lucide="${isM ? 'check-circle-2' : 'circle'}" class="w-3.5 h-3.5"></i>
+              <span>${isM ? '已掌握' : '標記掌握 (+10 XP)'}</span>
+            </button>
+            <button onclick="jumpToMorpheme('${w.id}')"
+              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-teal-700 text-white text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
+              <i data-lucide="blocks" class="w-3.5 h-3.5"></i> 積木拆解
+            </button>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+  refreshIcons();
 }

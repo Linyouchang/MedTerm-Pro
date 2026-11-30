@@ -1,121 +1,189 @@
-import { DEPARTMENTS, VOCAB_BANK } from "../data/vocabData.js";
-import { getCurrentUser, isFirebaseConfigured } from "../firebase.js";
-import { appState, resetProgress } from "../state.js";
-import { escapeHtml, formatTime, showToast } from "../utils.js";
+// =========================================================================
+// 功能模組 5：成就檔案 (等級進度、簽到月曆、專科魔王挑戰、徽章牆與重置)
+// =========================================================================
 
-function getRank(xp) {
-  if (xp >= 400) return { title: "Attending 主治等級", icon: "🏆" };
-  if (xp >= 220) return { title: "Resident 住院醫師", icon: "🩺" };
-  if (xp >= 100) return { title: "Clerk 見習醫學生", icon: "📘" };
-  return { title: "Pre-Med 醫學新手", icon: "🌱" };
-}
-
-export function handleResetProgress() {
-  if (!window.confirm("確定要清除所有已掌握單字與測驗統計嗎？")) return;
-  resetProgress();
-  showToast("已重置學習進度", "info");
-  renderProfileModule();
-}
+import { VOCAB_BANK } from '../data/vocabData.js';
+import { ABBR_BANK } from '../data/clinicalData.js';
+import {
+  appState,
+  getLevelInfo,
+  calculateStreak,
+  getLocalDateKey,
+  BADGES,
+  checkBadgeUnlocks,
+  awardXP,
+  addErrorLog
+} from '../state.js';
+import { shuffle, openModal, closeModal, showToast } from '../utils.js';
 
 export function renderProfileModule() {
-  const container = document.getElementById("panel-profile");
-  if (!container) return;
+  const lv = getLevelInfo(appState.xp);
+  const streak = calculateStreak(appState.checkinDates);
+  const acc =
+    appState.totalAnswered > 0
+      ? Math.round((appState.totalCorrect / appState.totalAnswered) * 100)
+      : 100;
 
-  const user = getCurrentUser();
-  const totalVocab = VOCAB_BANK.length;
-  const masteredCount = appState.masteredIds.length;
-  const masteryPct = totalVocab ? Math.round((masteredCount / totalVocab) * 100) : 0;
-  const accuracy = appState.quizTotal
-    ? Math.round((appState.quizCorrect / appState.quizTotal) * 100)
-    : 0;
-  const rank = getRank(appState.xp);
+  document.getElementById('profile-level-num').textContent = lv.level;
+  document.getElementById('profile-rank-name').textContent = lv.title;
+  document.getElementById('profile-total-xp').textContent = appState.xp;
+  document.getElementById('profile-xp-bar').style.width = `${lv.pct}%`;
+  document.getElementById('profile-next-level-hint').textContent = `距離下一等級還需 ${Math.max(0, lv.nextMin - appState.xp)} XP`;
 
-  const deptBars = DEPARTMENTS.filter((d) => d.id !== "all")
+  document.getElementById('profile-stat-streak').textContent = `${streak} 天`;
+  document.getElementById('profile-stat-mastered').textContent = `${appState.masteredIds.length}/${VOCAB_BANK.length}`;
+  document.getElementById('profile-stat-abbr').textContent = `${appState.masteredAbbrIds.length}/${ABBR_BANK.length}`;
+  document.getElementById('profile-stat-accuracy').textContent = `${acc}%`;
+
+  renderMonthlyCalendar();
+  renderDepartmentTracks();
+  renderBadgesWall();
+}
+
+function renderMonthlyCalendar() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const todayKey = getLocalDateKey(now);
+
+  document.getElementById('calendar-month-title').textContent = `${year} 年 ${month + 1} 月 簽到月曆`;
+  document.getElementById('calendar-total-days').textContent = appState.checkinDates.length;
+
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const set = new Set(appState.checkinDates);
+
+  let cells = '';
+  for (let i = 0; i < firstDay; i++) cells += `<div></div>`;
+  for (let day = 1; day <= daysInMonth; day++) {
+    const key = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const checked = set.has(key);
+    const isToday = key === todayKey;
+    cells += `
+      <div class="aspect-square rounded-xl flex items-center justify-center text-xs font-bold ${
+        checked
+          ? 'bg-teal-600 text-white'
+          : isToday
+            ? 'bg-amber-50 text-amber-800 border-2 border-amber-400'
+            : 'bg-slate-50 text-slate-500'
+      }">${day}</div>
+    `;
+  }
+  document.getElementById('monthly-calendar-grid').innerHTML = cells;
+}
+
+function renderDepartmentTracks() {
+  const depts = ['內科', '外科', '婦產科', '兒科', '急重症'];
+  document.getElementById('dept-progress-list').innerHTML = depts
     .map((d) => {
-      const deptItems = VOCAB_BANK.filter((v) => v.dept === d.id);
-      const deptMastered = deptItems.filter((v) =>
-        appState.masteredIds.includes(v.id)
-      ).length;
-      const pct = deptItems.length
-        ? Math.round((deptMastered / deptItems.length) * 100)
-        : 0;
+      const words = VOCAB_BANK.filter((w) => w.department === d);
+      const done = words.filter((w) => appState.masteredIds.includes(w.id)).length;
+      const pct = Math.round((done / words.length) * 100);
+      const cleared = appState.clearedDepts.includes(d);
+
       return `
-        <div class="dept-progress-row">
-          <div class="dept-progress-label">
-            <span>${d.icon} ${escapeHtml(d.name)}</span>
-            <span>${deptMastered} / ${deptItems.length} (${pct}%)</span>
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="font-bold text-sm text-slate-900">${d}</span>
+              <span class="text-xs text-slate-500">${done}/${words.length} 詞 (${pct}%)</span>
+              ${cleared ? '<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">👑 已通關</span>' : ''}
+            </div>
+            <button onclick="openDeptBoss('${d}')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-teal-600 hover:text-white border border-slate-200 text-xs font-semibold text-slate-700 transition cursor-pointer">
+              專科魔王挑戰
+            </button>
           </div>
-          <div class="progress-track">
-            <div class="progress-fill" style="width:${pct}%"></div>
+          <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div class="h-full bg-teal-600 rounded-full transition-all" style="width: ${pct}%"></div>
           </div>
         </div>
       `;
     })
-    .join("");
+    .join('');
+}
 
-  container.innerHTML = `
-    <div class="section-header">
-      <div>
-        <h2>個人學習檔案與雲端同步</h2>
-        <p class="section-sub">追蹤各科單字掌握率、測驗表現與 Firebase Firestore 雲端備份狀態</p>
-      </div>
-    </div>
+export function openDeptBoss(dept) {
+  const words = VOCAB_BANK.filter((w) => w.department === dept);
+  const target = words[Math.floor(Math.random() * words.length)];
+  const distractors = shuffle(
+    VOCAB_BANK.filter((w) => w.id !== target.id).map((w) => w.chinese)
+  ).slice(0, 3);
+  const opts = shuffle([target.chinese, ...distractors]);
+  const ans = opts.indexOf(target.chinese);
 
-    <div class="stats-grid">
-      <div class="card stat-card">
-        <div class="stat-label">目前學習稱號</div>
-        <div class="stat-value">${rank.icon} ${escapeHtml(rank.title)}</div>
-        <div class="stat-sub">累計經驗值 ${appState.xp} XP</div>
-      </div>
-      <div class="card stat-card">
-        <div class="stat-label">單字掌握進度</div>
-        <div class="stat-value">${masteredCount} / ${totalVocab}</div>
-        <div class="stat-sub">總完成率 ${masteryPct}%</div>
-      </div>
-      <div class="card stat-card">
-        <div class="stat-label">互動測驗正確率</div>
-        <div class="stat-value">${accuracy}%</div>
-        <div class="stat-sub">答對 ${appState.quizCorrect} / ${appState.quizTotal} 題</div>
-      </div>
-      <div class="card stat-card">
-        <div class="stat-label">雲端同步狀態</div>
-        <div class="stat-value">${
-          user
-            ? "☁️ 已連線"
-            : isFirebaseConfigured
-            ? "💻 本機模式"
-            : "⚙️ 待設定 Firebase"
-        }</div>
-        <div class="stat-sub">最近同步：${escapeHtml(formatTime(appState.lastSyncedAt))}</div>
-      </div>
+  openModal(`
+    <div class="flex items-center justify-between">
+      <span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">⚔️ ${dept}專科魔王挑戰 (+100 XP)</span>
+      <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
+    <div class="p-4 rounded-xl bg-slate-900 text-white text-center space-y-1">
+      <div class="text-2xl font-extrabold">${target.term}</div>
+      <div class="text-xs text-teal-300">字源提示：${target.morphemes[0].part} = ${target.morphemes[0].meaning}</div>
+    </div>
+    <div class="space-y-2">
+      ${opts
+        .map(
+          (o, i) => `
+            <button onclick="resolveBoss('${dept}', '${target.id}', ${i}, ${ans})"
+              class="w-full text-left px-4 py-3 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50 text-sm font-semibold text-slate-800 transition cursor-pointer">
+              ${String.fromCharCode(65 + i)}. ${o}
+            </button>
+          `
+        )
+        .join('')}
+    </div>
+  `);
+}
 
-    <div class="card" style="margin-top:1.25rem;">
-      <h3 style="margin-bottom:1rem;">各專科掌握度分佈</h3>
-      <div class="dept-progress-list">${deptBars}</div>
-    </div>
+export function resolveBoss(dept, wordId, pick, ans) {
+  closeModal();
+  if (pick === ans) {
+    if (!appState.clearedDepts.includes(dept)) appState.clearedDepts.push(dept);
+    if (!appState.masteredIds.includes(wordId)) appState.masteredIds.push(wordId);
+    awardXP(100, `通過${dept}魔王挑戰`);
+    renderProfileModule();
+  } else {
+    const w = VOCAB_BANK.find((x) => x.id === wordId);
+    addErrorLog({
+      id: `w-${w.id}`,
+      type: '魔王挑戰錯題',
+      title: `${w.term} (${w.chinese})`,
+      detail: w.clinicalTip
+    });
+    showToast('挑戰未通過，已收錄至錯題本！', 'warning');
+  }
+}
 
-    <div class="card sync-card" style="margin-top:1.25rem;">
-      <div>
-        <h3>帳號與資料管理</h3>
-        <p class="vocab-def">
-          ${
-            user
-              ? `目前以 <strong>${escapeHtml(user.displayName || user.email)}</strong> 登入，進度自動寫入 Firestore <code>users/${escapeHtml(user.uid)}</code>。`
-              : isFirebaseConfigured
-              ? "目前為本機瀏覽器儲存模式；點擊右上角「雲端登入」即可啟用跨裝置同步。"
-              : "尚未填入 Firebase 專案金鑰，目前進度安全儲存於本機 localStorage。填入 <code>public/js/firebase.js</code> 的 <code>firebaseConfig</code> 後即可啟用 Google 雲端登入。"
-          }
-        </p>
+function renderBadgesWall() {
+  checkBadgeUnlocks();
+  document.getElementById('badges-ratio-label').textContent = `${appState.unlockedBadges.length} / ${BADGES.length} 已解鎖`;
+  document.getElementById('badges-grid').innerHTML = BADGES.map((b) => {
+    const unlocked = appState.unlockedBadges.includes(b.id);
+    return `
+      <div class="p-4 rounded-2xl border flex items-center gap-3.5 ${
+        unlocked
+          ? 'bg-white border-teal-200'
+          : 'bg-slate-50 border-slate-200/70 opacity-60 grayscale'
+      }">
+        <div class="w-12 h-12 rounded-xl bg-slate-100 flex items-center justify-center text-2xl shrink-0">${b.icon}</div>
+        <div>
+          <div class="font-bold text-sm text-slate-900">${b.title}</div>
+          <div class="text-xs text-slate-500 mt-0.5">${b.desc}</div>
+        </div>
       </div>
-      <div class="sync-actions">
-        ${
-          user
-            ? `<button class="btn btn-secondary" onclick="signOutFirebase()">登出帳號</button>`
-            : `<button class="btn btn-primary" onclick="signInWithGoogle()">☁️ Google 雲端登入</button>`
-        }
-        <button class="btn btn-danger-outline" onclick="handleResetProgress()">重置學習進度</button>
-      </div>
+    `;
+  }).join('');
+}
+
+export function openResetModal() {
+  openModal(`
+    <div class="space-y-2">
+      <h3 class="font-bold text-base text-slate-900">重置所有學習紀錄？</h3>
+      <p class="text-xs text-slate-500">將清除目前經驗值、簽到天數、已掌握單字與縮寫、錯題本並恢復預設狀態。</p>
     </div>
-  `;
+    <div class="flex justify-end gap-2 pt-2">
+      <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer">取消</button>
+      <button onclick="confirmReset()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer">確認重置</button>
+    </div>
+  `);
 }
