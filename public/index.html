@@ -79,7 +79,10 @@
           <i data-lucide="calendar-check-2" class="w-4 h-4 shrink-0"></i>
           <span>每日練習</span>
         </span>
-        <span id="sidebar-checkin-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+        <span class="flex items-center gap-1.5">
+          <span id="nav-due-badge-desktop" class="hidden min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold inline-flex items-center justify-center leading-none shadow-2xs" title="到期應複習錯題數">0</span>
+          <span id="sidebar-checkin-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+        </span>
       </button>
 
       <button onclick="switchTab('profile')" id="nav-desktop-profile"
@@ -123,14 +126,14 @@
 
     <!-- STICKY TOP STATUS BAR (Desktop, Tablet & Mobile Adaptive) -->
     <header class="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200/80">
-      <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-1.5 sm:gap-3">
         <!-- Mobile & Tablet Brand -->
-        <div class="flex items-center gap-2.5 lg:hidden shrink-0">
-          <div class="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center">
+        <div class="flex items-center gap-2 lg:hidden shrink-0">
+          <div class="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center shrink-0">
             <i data-lucide="stethoscope" class="w-4 h-4"></i>
           </div>
           <span class="font-bold text-sm text-slate-900 hidden sm:inline">醫學英文學習通</span>
-          <span class="font-bold text-sm text-slate-900 sm:hidden">MedTerm</span>
+          <span class="font-bold text-xs text-slate-900 hidden min-[400px]:inline sm:hidden">MedTerm</span>
         </div>
 
         <!-- Tablet Compact Top Navigation (md only) -->
@@ -138,7 +141,10 @@
           <button onclick="switchTab('morpheme')" id="nav-tablet-morpheme" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">字根學習</button>
           <button onclick="switchTab('vocab')" id="nav-tablet-vocab" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">單字庫</button>
           <button onclick="switchTab('clinical')" id="nav-tablet-clinical" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">縮寫對話</button>
-          <button onclick="switchTab('practice')" id="nav-tablet-practice" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">每日練習</button>
+          <button onclick="switchTab('practice')" id="nav-tablet-practice" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1">
+            <span>每日練習</span>
+            <span id="nav-due-badge-tablet" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center leading-none">0</span>
+          </button>
           <button onclick="switchTab('profile')" id="nav-tablet-profile" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">成就</button>
           <button onclick="switchTab('dictionary')" id="nav-tablet-dictionary" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">字典</button>
         </nav>
@@ -159,33 +165,33 @@
           </div>
         </div>
 
-        <!-- Right Status Pills (All Viewports) -->
-        <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Right Status Pills (All Viewports, 375px Overflow-Safe) -->
+        <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <!-- Mobile/Tablet Compact Level + XP Pill -->
-          <button onclick="switchTab('profile')" class="lg:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer">
+          <button onclick="switchTab('profile')" class="lg:hidden flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-700 text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer">
             <span id="mobile-level-badge">Lv.1</span>
             <span class="text-indigo-300 font-normal">|</span>
             <span id="mobile-xp-text">0 XP</span>
           </button>
 
           <!-- Streak Flame Pill -->
-          <button onclick="switchTab('practice')" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-800 text-xs font-bold cursor-pointer" title="連續簽到天數">
+          <button onclick="switchTab('practice')" class="hidden min-[370px]:flex items-center gap-1 px-2 sm:px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-800 text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer" title="連續簽到天數">
             <span>🔥</span>
-            <span><span id="header-streak-num">0</span> 天</span>
+            <span><span id="header-streak-num">0</span><span class="hidden sm:inline"> 天</span></span>
           </button>
 
           <!-- Check-in Status Pill -->
           <button onclick="switchTab('practice')" id="header-checkin-pill"
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer bg-teal-600 hover:bg-teal-700 text-white">
-            <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+            class="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer bg-teal-600 hover:bg-teal-700 text-white">
+            <i data-lucide="calendar-check" class="w-3.5 h-3.5 shrink-0"></i>
             <span id="header-checkin-text" class="hidden sm:inline">今日練習 0/5</span>
             <span id="header-checkin-short" class="sm:hidden">0/5</span>
           </button>
 
           <!-- Firebase Cloud Auth Pill -->
-          <div id="header-auth-area" class="flex items-center">
+          <div id="header-auth-area" class="flex items-center shrink-0">
             <button onclick="signInWithGoogle()"
-              class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+              class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
               title="使用 Google 帳號登入並同步學習進度至雲端">
               <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
               <span class="hidden sm:inline">雲端登入</span>
@@ -250,7 +256,7 @@
               <button onclick="navigateWord(1)" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1 cursor-pointer">
                 下一個 <i data-lucide="chevron-right" class="w-4 h-4"></i>
               </button>
-              <button onclick="switchTab('vocab')" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+              <button onclick="openVocabQuickListModal()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
                 <i data-lucide="list" class="w-3.5 h-3.5"></i> <span id="btn-dissect-vocab-count">360 詞清單</span>
               </button>
             </div>
@@ -273,7 +279,7 @@
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2">
                 <span id="stage-dept" class="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-semibold">內科</span>
-                <span id="stage-index-label" class="text-xs text-slate-400 font-medium">1 / 70</span>
+                <span id="stage-index-label" class="text-xs text-slate-400 font-medium">1 / --</span>
               </div>
               <button onclick="toggleMasteredWord(appState.selectedWordId)" id="btn-stage-master"
                 class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 cursor-pointer">
@@ -347,7 +353,7 @@
         </div>
 
         <!-- =============================================================== -->
-        <!-- SUB-TAB B: 組字挑戰 (WORD-BUILDING CHALLENGE - RANDOMIZED 70+)  -->
+        <!-- SUB-TAB B: 組字挑戰 (WORD-BUILDING CHALLENGE - RANDOMIZED)      -->
         <!-- =============================================================== -->
         <div id="morpheme-panel-builder" class="hidden fade-in space-y-5">
           <!-- Mode Filter & Stats Bar -->
@@ -359,7 +365,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               <span class="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-bold">
-                已解鎖 <span id="builder-solved-stat">0</span> / <span id="builder-total-stat">70</span>
+                已解鎖 <span id="builder-solved-stat">0</span> / <span id="builder-total-stat">--</span>
               </span>
               <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 text-xs font-bold">
                 🔥 連勝 <span id="builder-streak-stat">0</span>
@@ -377,29 +383,29 @@
           </div>
 
           <!-- Main Challenge Arena Card -->
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-7 space-y-6">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-7 space-y-6">
             <!-- Prompt Header -->
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <span id="builder-dept-badge" class="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-bold">內科</span>
                 <span id="builder-parts-badge" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold">3 段式組合</span>
               </div>
-              <span id="builder-progress-label" class="text-xs font-semibold text-slate-400">題目 1 / 16</span>
+              <span id="builder-progress-label" class="text-xs font-semibold text-slate-400">題目 1 / --</span>
             </div>
 
             <!-- Target Chinese Medical Diagnosis / Procedure -->
             <div class="text-center space-y-2 py-2">
               <div class="text-xs font-semibold text-slate-400 uppercase tracking-wider">請拼出對應的英文醫學術語</div>
-              <h2 id="builder-prompt-zh" class="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">心包膜發炎</h2>
+              <h2 id="builder-prompt-zh" class="text-2xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">心包膜發炎</h2>
               <p id="builder-hint-banner" class="hidden text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-xl px-4 py-2 inline-block mt-1"></p>
             </div>
 
             <!-- Assembly Slots Zone (Click to remove OR Drag-and-Drop target) -->
             <div class="space-y-2">
-              <div class="text-center text-[11px] text-slate-400">
-                點擊下方字塊或拖曳至對應槽位；點擊已放入的槽位即可移除
+              <div class="text-center text-[11px] text-slate-500 font-medium">
+                📱 點擊下方字塊自動填入待填空槽，點擊已填入槽位即可移除（桌機亦支援拖曳）
               </div>
-              <div id="builder-slots" class="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 py-5 px-3 rounded-2xl bg-slate-50/80 border border-dashed border-slate-300"></div>
+              <div id="builder-slots" class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3 py-4 sm:py-5 px-2 sm:px-3 rounded-2xl bg-slate-50/80 border border-dashed border-slate-300"></div>
             </div>
 
             <!-- Action Controls -->
@@ -436,16 +442,16 @@
         </div>
 
         <!-- =============================================================== -->
-        <!-- SUB-TAB C: 字根對照速查表 (MORPHEME CHEAT SHEET - 60 ITEMS)     -->
+        <!-- SUB-TAB C: 字根對照速查表 (MORPHEME CHEAT SHEET)                -->
         <!-- =============================================================== -->
         <div id="morpheme-panel-cheatsheet" class="hidden fade-in space-y-5">
           <!-- Search & Category Filter Bar -->
           <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <button onclick="setCheatSheetCategory('all')" id="cs-cat-all" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">全部 (60)</button>
-              <button onclick="setCheatSheetCategory('prefix')" id="cs-cat-prefix" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">字首 Prefix (20)</button>
-              <button onclick="setCheatSheetCategory('root')" id="cs-cat-root" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">字根 Root (25)</button>
-              <button onclick="setCheatSheetCategory('suffix')" id="cs-cat-suffix" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">字尾 Suffix (15)</button>
+              <button onclick="setCheatSheetCategory('all')" id="cs-cat-all" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">全部</button>
+              <button onclick="setCheatSheetCategory('prefix')" id="cs-cat-prefix" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">字首 Prefix</button>
+              <button onclick="setCheatSheetCategory('root')" id="cs-cat-root" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">字根 Root</button>
+              <button onclick="setCheatSheetCategory('suffix')" id="cs-cat-suffix" class="px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer">字尾 Suffix</button>
             </div>
             <div class="relative w-full md:w-64 shrink-0">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
@@ -455,9 +461,9 @@
             </div>
           </div>
 
-          <!-- Responsive Two-Pane Layout: 60 Morpheme Grid + Live Reverse-Lookup Panel -->
+          <!-- Responsive Two-Pane Layout: Morpheme Grid + Live Reverse-Lookup Panel -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            <!-- Left: 60 Morpheme Cards -->
+            <!-- Left: Morpheme Cards -->
             <div class="lg:col-span-7">
               <div id="cs-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
             </div>
@@ -511,18 +517,19 @@
       </section>
 
       <!-- =================================================================== -->
-      <!-- VIEW 3: 臨床縮寫與對話 (ABBR BANK + QUIZ + ROLEPLAY)                -->
+      <!-- VIEW 3: 臨床縮寫與對話 (ABBR BANK + QUIZ + ROLEPLAY + EHR)          -->
       <!-- =================================================================== -->
       <section id="view-clinical" class="hidden fade-in space-y-5">
         <!-- Header & Sub-tab Switcher -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">臨床縮寫與護病對話</h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">掌握五大臨床分類共 <span id="clinical-subtitle-count">170</span> 組高頻病歷縮寫，進行實戰測驗與同理心對話演練</p>
+            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">掌握五大臨床分類共 <span id="clinical-subtitle-count">170</span> 組高頻病歷縮寫（含 JCI 高風險警示），進行互動式病歷解密與護病對話演練</p>
           </div>
-          <div class="inline-flex p-1 rounded-xl bg-slate-200/70 self-start shrink-0">
-            <button onclick="switchClinicalSub('abbr')" id="csub-abbr" class="px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer">臨床縮寫庫 (<span id="csub-abbr-count">170</span>)</button>
-            <button onclick="switchClinicalSub('roleplay')" id="csub-roleplay" class="px-4 py-2 rounded-lg text-xs font-bold transition cursor-pointer">臨床對話角色扮演</button>
+          <div class="inline-flex gap-1 p-1 rounded-xl bg-slate-200/70 self-start shrink-0 overflow-x-auto max-w-full no-scrollbar">
+            <button onclick="switchClinicalSub('abbr')" id="csub-abbr" class="px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap">臨床縮寫庫 (<span id="csub-abbr-count">170</span>)</button>
+            <button onclick="switchClinicalSub('ehr')" id="csub-ehr" class="px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap">互動式病歷解密 (<span id="csub-ehr-count">4</span>)</button>
+            <button onclick="switchClinicalSub('roleplay')" id="csub-roleplay" class="px-3.5 py-2 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap">臨床對話角色扮演</button>
           </div>
         </div>
 
@@ -535,7 +542,7 @@
               <div class="flex-1 space-y-2">
                 <div class="flex items-center justify-between text-xs font-bold">
                   <span class="text-slate-700">臨床縮寫掌握進度</span>
-                  <span id="abbr-mastered-pill" class="text-teal-700">已掌握 0 / 36</span>
+                  <span id="abbr-mastered-pill" class="text-teal-700">已掌握 0 / --</span>
                 </div>
                 <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                   <div id="abbr-mastered-bar" class="h-full bg-teal-600 rounded-full transition-all duration-300" style="width: 0%"></div>
@@ -559,7 +566,7 @@
               </div>
             </div>
 
-            <!-- 36 Abbreviations Grid -->
+            <!-- Clinical Abbreviations Grid -->
             <div id="abbr-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
           </div>
 
@@ -614,7 +621,7 @@
         <!-- SUB-TAB B: 臨床對話角色扮演 -->
         <div id="clinical-panel-roleplay" class="hidden fade-in space-y-5">
           <!-- Scenario Cards -->
-          <div id="rp-scenario-selector" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+          <div id="rp-scenario-selector" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
 
           <!-- Chat Workspace + Live Evaluation Panel -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -624,8 +631,8 @@
               <div id="rp-messages" class="p-4 sm:p-5 bg-slate-50/70 space-y-3 min-h-[260px] max-h-[380px] overflow-y-auto"></div>
               <div class="p-4 bg-white border-t border-slate-100 space-y-2.5">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold text-slate-500">選擇最適當的英文護理應對</span>
-                  <span id="rp-turn-pill" class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md">回合 1 / 2</span>
+                  <span class="text-xs font-bold text-slate-500">選擇最適當的英文護理應對（點擊右側喇叭可跟讀發音）</span>
+                  <span id="rp-turn-pill" class="text-[11px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-md">回合 1 / 4</span>
                 </div>
                 <div id="rp-options" class="space-y-2"></div>
               </div>
@@ -653,6 +660,9 @@
             </div>
           </div>
         </div>
+
+        <!-- SUB-TAB C: 互動式病歷解密 (Interactive EHR) -->
+        <div id="clinical-panel-ehr" class="hidden fade-in space-y-5"></div>
       </section>
 
       <!-- =================================================================== -->
@@ -714,15 +724,18 @@
         <div id="quiz-arena" class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6"></div>
 
         <!-- Smart Mistake Log & Ebbinghaus Retention -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 space-y-4">
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-6 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="font-bold text-base text-slate-900">智能錯題本與艾賓浩斯遺忘曲線</h2>
-              <p class="text-xs text-slate-500">自動收錄單字與臨床縮寫測驗錯題，依 20分鐘 / 1天 / 3天 / 7天 記憶節點安排特訓</p>
+              <p class="text-xs text-slate-500 mt-0.5">記錄答錯時間與 20分鐘／1天／3天／7天 複習階段；每題需<strong>連續答對 2 次</strong>才自動移出錯題本</p>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 text-xs font-bold">
-                待複習 <span id="error-count-label">0</span> 項
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="error-due-pill" class="hidden px-2.5 py-1 rounded-full bg-rose-600 text-white text-xs font-extrabold">
+                到期應複習 <span id="error-due-count-label">0</span> 題
+              </span>
+              <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+                收錄共 <span id="error-count-label">0</span> 項
               </span>
               <button onclick="startDailyQuiz('mistakes')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer">
                 錯題特訓
@@ -765,15 +778,15 @@
               <div class="text-[11px] text-slate-500">連續簽到</div>
             </div>
             <div class="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-100">
-              <div class="text-lg font-extrabold text-teal-700" id="profile-stat-mastered">0/70</div>
+              <div class="text-lg font-extrabold text-teal-700" id="profile-stat-mastered">0/--</div>
               <div class="text-[11px] text-slate-500">已掌握單字</div>
             </div>
             <div class="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-100">
-              <div class="text-lg font-extrabold text-indigo-600" id="profile-stat-abbr">0/36</div>
+              <div class="text-lg font-extrabold text-indigo-600" id="profile-stat-abbr">0/--</div>
               <div class="text-[11px] text-slate-500">已掌握縮寫</div>
             </div>
             <div class="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-100">
-              <div class="text-lg font-extrabold text-slate-900" id="profile-stat-accuracy">100%</div>
+              <div class="text-lg font-extrabold text-slate-900" id="profile-stat-accuracy">--</div>
               <div class="text-[11px] text-slate-500">練習正確率</div>
             </div>
           </div>
@@ -867,7 +880,7 @@
           <div class="pt-3 border-t border-slate-100 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div id="dict-type-filters" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
-              <span id="dict-result-count" class="text-xs font-semibold text-slate-400">顯示 0 筆結果</span>
+              <span id="dict-result-count" class="hidden text-xs font-semibold text-slate-400"></span>
             </div>
             <div id="dict-az-rail" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5"></div>
           </div>
@@ -898,6 +911,7 @@
     </button>
     <button onclick="switchTab('practice')" id="nav-mobile-practice" class="relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer">
       <i data-lucide="calendar-check-2" class="w-4 h-4"></i><span>練習</span>
+      <span id="nav-due-badge-mobile" class="hidden absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-extrabold flex items-center justify-center leading-none shadow-2xs" title="到期應複習錯題數">0</span>
       <span id="mobile-checkin-dot" class="absolute top-2 right-2 w-2 h-2 rounded-full bg-amber-500"></span>
     </button>
     <button onclick="switchTab('profile')" id="nav-mobile-profile" class="flex flex-col items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer">
@@ -909,10 +923,10 @@
   </nav>
 
   <!-- ======================================================================= -->
-  <!-- MODAL OVERLAY (Level-Up Celebration / Dept Boss Quiz / Reset)           -->
+  <!-- MODAL OVERLAY (Level-Up / 360 Quick List / Dept Boss / EHR / Reset)     -->
   <!-- ======================================================================= -->
-  <div id="modal-backdrop" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-    <div id="modal-content" class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4 fade-in"></div>
+  <div id="modal-backdrop" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4">
+    <div id="modal-content" class="bg-white rounded-2xl max-w-lg w-full max-h-[88vh] overflow-y-auto p-4 sm:p-6 shadow-xl border border-slate-200 space-y-4 fade-in"></div>
   </div>
 
   <!-- ======================================================================= -->

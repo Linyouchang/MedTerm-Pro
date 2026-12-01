@@ -13,7 +13,8 @@ import {
   BADGES,
   checkBadgeUnlocks,
   awardXP,
-  addErrorLog
+  addErrorLog,
+  recordErrorLogAnswer
 } from '../state.js';
 import { shuffle, openModal, closeModal, showToast, refreshIcons } from '../utils.js';
 
@@ -84,10 +85,10 @@ export function renderProfileModule() {
 
   const lv = getLevelInfo(appState.xp);
   const streak = calculateStreak(appState.checkinDates);
-  const acc =
+  const accText =
     appState.totalAnswered > 0
-      ? Math.round((appState.totalCorrect / appState.totalAnswered) * 100)
-      : 100;
+      ? `${Math.round((appState.totalCorrect / appState.totalAnswered) * 100)}%`
+      : '--';
 
   document.getElementById('profile-level-num').textContent = lv.level;
   document.getElementById('profile-rank-name').textContent = lv.title;
@@ -98,7 +99,7 @@ export function renderProfileModule() {
   document.getElementById('profile-stat-streak').textContent = `${streak} 天`;
   document.getElementById('profile-stat-mastered').textContent = `${appState.masteredIds.length}/${VOCAB_BANK.length}`;
   document.getElementById('profile-stat-abbr').textContent = `${appState.masteredAbbrIds.length}/${ABBR_BANK.length}`;
-  document.getElementById('profile-stat-accuracy').textContent = `${acc}%`;
+  document.getElementById('profile-stat-accuracy').textContent = accText;
 
   renderMonthlyCalendar();
   renderDepartmentTracks();
@@ -215,6 +216,7 @@ export function resolveBoss(dept, wordId, pick, ans) {
 
     const bossXp = (firstClear ? 100 : 15) + (newlyMastered ? 10 : 0);
     awardXP(bossXp, firstClear ? `首次通過${dept}魔王挑戰` : `複習通過${dept}魔王挑戰`);
+    recordErrorLogAnswer(`w-${wordId}`, true);
     renderProfileModule();
   } else {
     const w = VOCAB_BANK.find((x) => x.id === wordId);
@@ -251,18 +253,61 @@ function renderBadgesWall() {
 
 export function openResetModal() {
   const user = getActiveUser();
-  const targetLabel = user
-    ? `目前登入帳號「${escapeHtmlBasic(user.displayName || user.email)}」的雲端與本機紀錄`
-    : '目前「本機訪客模式」的學習紀錄（不會影響其他已登入帳號）';
+  const cloudNoticeHtml = user
+    ? `
+      <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1">
+        <div class="font-bold flex items-center gap-1.5">
+          <span>☁️ 將同步清空雲端 Firestore 資料！</span>
+        </div>
+        <p class="leading-relaxed">您目前已登入 Google 帳號「<strong>${escapeHtmlBasic(user.displayName || user.email)}</strong>」，執行重置將會<strong>同時清空雲端 Firestore（users/${escapeHtmlBasic(user.uid)}）與此裝置本機</strong>的所有學習紀錄。</p>
+      </div>
+    `
+    : `
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+        <div class="font-bold flex items-center gap-1.5">
+          <span>💻 僅清空本機訪客紀錄（不影響雲端 Firestore）</span>
+        </div>
+        <p class="leading-relaxed">您目前處於未登入的「本機訪客模式」，重置僅會清除此瀏覽器內的訪客進度，<strong>不會清空或影響任何雲端 Firestore 帳號資料</strong>。</p>
+      </div>
+    `;
 
   openModal(`
-    <div class="space-y-2">
-      <h3 class="font-bold text-base text-slate-900">重置目前學習紀錄？</h3>
-      <p class="text-xs text-slate-500 leading-relaxed">將清除${targetLabel}（包含經驗值、簽到天數、已掌握單字與縮寫、錯題本）並歸零重新計算。</p>
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold">步驟 1 / 2 · 重置範圍確認</span>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <h3 class="font-bold text-base text-slate-900">確定要重置目前的學習紀錄嗎？</h3>
+      ${cloudNoticeHtml}
+      <p class="text-xs text-slate-500 leading-relaxed">重置項目包含：總經驗值（目前 ${appState.xp} XP）、等級稱號、簽到天數、已掌握單字（${appState.masteredIds.length} 詞）、已掌握縮寫（${appState.masteredAbbrIds.length} 組）、專科通關與錯題本。</p>
     </div>
     <div class="flex justify-end gap-2 pt-2">
-      <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer">取消</button>
-      <button onclick="confirmReset()" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer">確認重置</button>
+      <button onclick="closeModal()" class="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer">取消</button>
+      <button onclick="openResetFinalConfirmModal()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer">下一步：最終確認 →</button>
+    </div>
+  `);
+}
+
+export function openResetFinalConfirmModal() {
+  const user = getActiveUser();
+  const scopeWarning = user
+    ? `帳號「<strong>${escapeHtmlBasic(user.displayName || user.email)}</strong>」的<strong>雲端 Firestore 資料與本機紀錄</strong>將立即歸零，且無法復原！`
+    : `此瀏覽器的<strong>本機訪客紀錄</strong>將立即歸零，且無法復原！（雲端 Firestore 帳號資料不受影響）`;
+
+  openModal(`
+    <div class="space-y-3">
+      <div class="flex items-center justify-between">
+        <span class="px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[11px] font-bold">步驟 2 / 2 · 高風險最終確認</span>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <h3 class="font-bold text-base text-rose-700">🚨 最後確認：此操作無法復原！</h3>
+      <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-950 leading-relaxed">
+        ${scopeWarning}
+      </div>
+    </div>
+    <div class="flex items-center justify-between gap-2 pt-2">
+      <button onclick="openResetModal()" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 cursor-pointer">← 返回上一步</button>
+      <button onclick="confirmReset()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">我已了解，確定永久重置</button>
     </div>
   `);
 }

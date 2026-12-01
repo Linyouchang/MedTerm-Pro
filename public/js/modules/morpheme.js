@@ -11,11 +11,234 @@ import {
   awardXP,
   recordDailyPracticeProgress,
   addErrorLog,
+  recordErrorLogAnswer,
   requestTabSwitch
 } from '../state.js';
-import { speakUS, showToast, shuffle, refreshIcons } from '../utils.js';
+import { speakUS, showToast, openModal, closeModal, shuffle, refreshIcons } from '../utils.js';
 
 let morphemeRandomHistory = [];
+
+// 「360 詞清單」快速彈窗篩選狀態
+const vocabQuickModalState = {
+  query: '',
+  onlyUnmastered: false,
+  limit: 40
+};
+
+function escapeHtmlSafe(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function openVocabQuickListModal() {
+  vocabQuickModalState.query = '';
+  vocabQuickModalState.limit = 40;
+
+  const total = VOCAB_BANK.length;
+  const mastered = appState.masteredIds.length;
+
+  openModal(`
+    <div class="space-y-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+            <i data-lucide="list" class="w-4 h-4 text-teal-600"></i>
+            <span>${total} 詞快速清單</span>
+          </h3>
+          <p class="text-xs text-slate-500 mt-0.5">點擊任一單字立即載入積木拆解器（目前已掌握 ${mastered} / ${total} 詞）</p>
+        </div>
+        <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center shrink-0 cursor-pointer" aria-label="關閉">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- 即時關鍵字搜尋框 + 僅看未掌握切換開關 -->
+      <div class="space-y-2.5 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+          <input
+            type="text"
+            id="vocab-modal-search"
+            oninput="onVocabModalSearchInput()"
+            placeholder="即時搜尋英文單字、中文、科別或字根..."
+            class="w-full pl-9 pr-14 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
+          />
+          <button
+            type="button"
+            id="vocab-modal-clear-btn"
+            onclick="clearVocabModalSearch()"
+            class="hidden absolute right-2 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-md bg-slate-200/70 hover:bg-slate-300/70 text-[11px] font-bold text-slate-600 cursor-pointer">
+            清除
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <span id="vocab-modal-meta" class="text-[11px] font-semibold text-slate-500">顯示 0 / 0 詞</span>
+          <button
+            type="button"
+            id="vocab-modal-unmastered-toggle"
+            role="switch"
+            aria-checked="${vocabQuickModalState.onlyUnmastered}"
+            onclick="toggleVocabModalUnmastered()"
+            class="touch-target inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+            <span>僅看未掌握</span>
+            <span id="vocab-modal-switch-track" class="w-9 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${vocabQuickModalState.onlyUnmastered ? 'bg-teal-600' : 'bg-slate-300'}">
+              <span id="vocab-modal-switch-knob" class="w-4 h-4 rounded-full bg-white shadow transition-transform ${vocabQuickModalState.onlyUnmastered ? 'translate-x-4' : 'translate-x-0'}"></span>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 單字捲動清單 -->
+      <div id="vocab-modal-list" class="space-y-1.5 max-h-[46vh] overflow-y-auto pr-0.5"></div>
+
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <button type="button" onclick="closeModal(); switchTab('vocab')" class="text-xs font-bold text-teal-700 hover:underline cursor-pointer">
+          前往完整單字庫分頁 →
+        </button>
+        <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+          關閉
+        </button>
+      </div>
+    </div>
+  `);
+
+  renderVocabQuickListItems();
+}
+
+export function onVocabModalSearchInput() {
+  const inputEl = document.getElementById('vocab-modal-search');
+  const val = (inputEl?.value || '').trim();
+  vocabQuickModalState.query = val;
+  vocabQuickModalState.limit = 40;
+  const clearBtn = document.getElementById('vocab-modal-clear-btn');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !val);
+  renderVocabQuickListItems();
+}
+
+export function clearVocabModalSearch() {
+  const inputEl = document.getElementById('vocab-modal-search');
+  if (inputEl) inputEl.value = '';
+  vocabQuickModalState.query = '';
+  vocabQuickModalState.limit = 40;
+  const clearBtn = document.getElementById('vocab-modal-clear-btn');
+  if (clearBtn) clearBtn.classList.add('hidden');
+  renderVocabQuickListItems();
+}
+
+export function toggleVocabModalUnmastered() {
+  vocabQuickModalState.onlyUnmastered = !vocabQuickModalState.onlyUnmastered;
+  vocabQuickModalState.limit = 40;
+  renderVocabQuickListItems();
+}
+
+export function loadMoreVocabQuickModal() {
+  vocabQuickModalState.limit += 40;
+  renderVocabQuickListItems();
+}
+
+export function selectWordFromQuickModal(wordId) {
+  if (!wordId) return;
+  closeModal();
+  jumpToMorpheme(wordId);
+}
+
+export function renderVocabQuickListItems() {
+  const listEl = document.getElementById('vocab-modal-list');
+  const metaEl = document.getElementById('vocab-modal-meta');
+  const toggleBtn = document.getElementById('vocab-modal-unmastered-toggle');
+  const trackEl = document.getElementById('vocab-modal-switch-track');
+  const knobEl = document.getElementById('vocab-modal-switch-knob');
+  if (!listEl) return;
+
+  const onlyUnmastered = Boolean(vocabQuickModalState.onlyUnmastered);
+  if (toggleBtn) toggleBtn.setAttribute('aria-checked', String(onlyUnmastered));
+  if (trackEl) {
+    trackEl.className = `w-9 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${
+      onlyUnmastered ? 'bg-teal-600' : 'bg-slate-300'
+    }`;
+  }
+  if (knobEl) {
+    knobEl.className = `w-4 h-4 rounded-full bg-white shadow transition-transform ${
+      onlyUnmastered ? 'translate-x-4' : 'translate-x-0'
+    }`;
+  }
+
+  const q = vocabQuickModalState.query.toLowerCase();
+  const filtered = VOCAB_BANK.filter((w) => {
+    const isM = appState.masteredIds.includes(w.id);
+    if (onlyUnmastered && isM) return false;
+    if (!q) return true;
+    return (
+      w.term.toLowerCase().includes(q) ||
+      w.chinese.includes(q) ||
+      w.department.toLowerCase().includes(q) ||
+      w.morphemes.some(
+        (m) => m.part.toLowerCase().includes(q) || m.meaning.toLowerCase().includes(q)
+      )
+    );
+  });
+
+  const visible = filtered.slice(0, vocabQuickModalState.limit);
+  const remaining = filtered.length - visible.length;
+
+  if (metaEl) {
+    metaEl.textContent = `符合條件 ${filtered.length} 詞（目前顯示 ${visible.length} 詞）`;
+  }
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = `
+      <div class="p-6 rounded-xl bg-slate-50 border border-slate-200/70 text-center text-xs text-slate-400">
+        ${onlyUnmastered && !q ? '🎉 太棒了！所有單字皆已標記為已掌握！' : '找不到符合關鍵字的醫學單字，請嘗試其他字根或科別。'}
+      </div>
+    `;
+    return;
+  }
+
+  const rowsHtml = visible
+    .map((w) => {
+      const isM = appState.masteredIds.includes(w.id);
+      const isCurrent = w.id === appState.selectedWordId;
+      const safeTermJs = w.term.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return `
+        <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border transition ${
+          isCurrent
+            ? 'bg-teal-50/70 border-teal-400'
+            : 'bg-white hover:bg-slate-50 border-slate-200/80'
+        }">
+          <button type="button" onclick="selectWordFromQuickModal('${w.id}')" class="touch-target flex-1 min-w-0 text-left cursor-pointer">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="font-bold text-xs sm:text-sm text-slate-900">${escapeHtmlSafe(w.term)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">${escapeHtmlSafe(w.department)}</span>
+              ${isM ? '<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 text-[10px] font-bold">✓ 已掌握</span>' : ''}
+            </div>
+            <div class="text-xs font-semibold text-teal-700 mt-0.5 truncate">${escapeHtmlSafe(w.chinese)} <span class="text-[11px] font-normal text-slate-400">· ${w.morphemes.map((m) => escapeHtmlSafe(m.part)).join(' + ')}</span></div>
+          </button>
+          <button type="button" onclick="speakUS('${safeTermJs}', 0.95)" class="touch-target w-8 h-8 rounded-lg bg-slate-50 hover:bg-teal-50 text-slate-500 hover:text-teal-700 flex items-center justify-center shrink-0 cursor-pointer" title="美式發音">
+            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      `;
+    })
+    .join('');
+
+  const moreBtnHtml =
+    remaining > 0
+      ? `
+        <div class="pt-1.5 text-center">
+          <button type="button" onclick="loadMoreVocabQuickModal()" class="w-full py-2 rounded-xl bg-slate-100 hover:bg-teal-50 text-xs font-bold text-slate-700 hover:text-teal-700 transition cursor-pointer">
+            載入更多單字（剩餘 ${remaining} 詞）
+          </button>
+        </div>
+      `
+      : '';
+
+  listEl.innerHTML = rowsHtml + moreBtnHtml;
+  refreshIcons();
+}
 
 // -------------------------------------------------------------------------
 // 語音朗讀快捷函式（目前選中單字與例句）
@@ -170,16 +393,18 @@ export function renderMorphemeStage() {
   }
 
   // Department Filter Chips
-  document.getElementById('morpheme-dept-chips').innerHTML = DEPARTMENTS.map(
-    (d) => `
+  document.getElementById('morpheme-dept-chips').innerHTML = DEPARTMENTS.map((d) => {
+    const count =
+      d === '全部' ? VOCAB_BANK.length : VOCAB_BANK.filter((w) => w.department === d).length;
+    return `
       <button onclick="setMorphemeDept('${d}')"
         class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
           appState.morphemeDeptFilter === d
             ? 'bg-slate-900 text-white'
             : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-        }">${d}</button>
-    `
-  ).join('');
+        }">${d} (${count})</button>
+    `;
+  }).join('');
 
   // Quick Term Dropdown
   document.getElementById('morpheme-term-select').innerHTML = list
@@ -368,6 +593,8 @@ const builderState = {
   current: null,
   placed: [],
   wrongSlots: [],
+  activeSlotIdx: null,
+  lastPopSlotIdx: -1,
   pools: { prefix: [], root: [], suffix: [] },
   solved: false,
   revealed: false,
@@ -376,6 +603,19 @@ const builderState = {
   streak: 0,
   dragPayload: null
 };
+
+function getNextTargetSlotIdx() {
+  if (builderState.solved || !builderState.current) return -1;
+  if (
+    builderState.activeSlotIdx !== null &&
+    builderState.activeSlotIdx >= 0 &&
+    builderState.activeSlotIdx < builderState.placed.length &&
+    !builderState.placed[builderState.activeSlotIdx]
+  ) {
+    return builderState.activeSlotIdx;
+  }
+  return builderState.placed.findIndex((p) => !p);
+}
 
 export function setBuilderFilter(filter) {
   builderState.filter = filter;
@@ -417,6 +657,8 @@ function loadBuilderChallengeAt(idx) {
   builderState.current = item;
   builderState.placed = item.slots.map(() => null);
   builderState.wrongSlots = [];
+  builderState.activeSlotIdx = null;
+  builderState.lastPopSlotIdx = -1;
   builderState.solved = false;
   builderState.revealed = false;
   builderState.hintShown = false;
@@ -470,18 +712,32 @@ export function renderBuilderChallenge() {
   const item = builderState.current;
   if (!item) return;
 
+  const builderCounts = {
+    all: ALL_BUILDER_CHALLENGES.length,
+    '3': ALL_BUILDER_CHALLENGES.filter((c) => c.slots.length === 3).length,
+    '2': ALL_BUILDER_CHALLENGES.filter((c) => c.slots.length === 2).length
+  };
+  const builderLabels = {
+    all: `全部隨機 (${builderCounts.all})`,
+    '3': `三段式組合 (${builderCounts['3']})`,
+    '2': `二段式組合 (${builderCounts['2']})`
+  };
+
   ['all', '3', '2'].forEach((k) => {
     const btn = document.getElementById(`bf-${k}`);
     if (!btn) return;
+    btn.textContent = builderLabels[k];
     btn.className =
       builderState.filter === k
         ? 'px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer bg-slate-900 text-white'
         : 'px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer bg-slate-100 text-slate-600 hover:bg-slate-200/70';
   });
 
-  document.getElementById('builder-solved-stat').textContent = (appState.builderSolvedIds || []).length;
+  const solvedSet = new Set(appState.builderSolvedIds || []);
+  const solvedInFilter = builderState.queue.filter((c) => solvedSet.has(c.id)).length;
+  document.getElementById('builder-solved-stat').textContent = solvedInFilter;
   const totalStatEl = document.getElementById('builder-total-stat');
-  if (totalStatEl) totalStatEl.textContent = ALL_BUILDER_CHALLENGES.length;
+  if (totalStatEl) totalStatEl.textContent = builderState.queue.length;
   document.getElementById('builder-streak-stat').textContent = builderState.streak;
   const peekBtn = document.getElementById('btn-builder-peek');
   const peekLabel = document.getElementById('builder-peek-label');
@@ -503,10 +759,15 @@ export function renderBuilderChallenge() {
     hintEl.classList.add('hidden');
   }
 
+  const nextTargetIdx = getNextTargetSlotIdx();
+
   document.getElementById('builder-slots').innerHTML = item.slots
     .map((slot, idx) => {
       const placed = builderState.placed[idx];
       const isWrong = builderState.wrongSlots.includes(idx);
+      const isNextTarget = !placed && !builderState.solved && idx === nextTargetIdx;
+      const isPop = placed && idx === builderState.lastPopSlotIdx;
+
       const typeStyle =
         slot.type === 'prefix'
           ? {
@@ -529,33 +790,45 @@ export function renderBuilderChallenge() {
       let slotClass = placed
         ? `${typeStyle.filled} border-2 shadow-2xs`
         : `${typeStyle.empty} border-2 border-dashed`;
+      if (isNextTarget) {
+        slotClass = 'bg-teal-50/60 border-2 border-teal-500 text-teal-800 slot-next-target';
+      }
       if (isWrong) slotClass = 'bg-rose-50 border-2 border-rose-500 text-rose-900 slot-shake';
       if (builderState.solved && !builderState.revealed)
         slotClass = 'bg-emerald-50 border-2 border-emerald-500 text-emerald-900';
 
       const plus =
         idx < item.slots.length - 1
-          ? '<span class="text-slate-300 font-extrabold text-lg">+</span>'
+          ? '<span class="text-slate-300 font-extrabold text-sm sm:text-lg shrink-0">+</span>'
           : '';
 
       return `
-        <div
-          onclick="removeBuilderSlot(${idx})"
+        <button
+          type="button"
+          onclick="handleBuilderSlotTap(${idx})"
           ondragover="handleBuilderDragOver(event)"
           ondragleave="handleBuilderDragLeave(event)"
           ondrop="handleBuilderDrop(event, ${idx})"
-          class="min-w-[120px] sm:min-w-[144px] px-4 py-3.5 rounded-2xl text-center transition select-none ${slotClass} ${placed && !builderState.solved ? 'cursor-pointer hover:opacity-85' : ''}">
-          <div class="text-[10px] font-bold uppercase tracking-wider ${isWrong ? 'text-rose-600' : typeStyle.tag}">${slot.label}</div>
+          ${builderState.solved ? 'disabled' : ''}
+          aria-label="${slot.label} 槽位 ${idx + 1}"
+          class="touch-target relative flex-1 min-w-[84px] sm:flex-initial sm:min-w-[148px] px-2.5 sm:px-4 py-3 sm:py-3.5 rounded-2xl text-center transition select-none ${slotClass} ${isPop ? 'slot-pop' : ''} ${!builderState.solved ? 'cursor-pointer active:scale-95 hover:opacity-90' : 'cursor-default'}">
+          <div class="text-[10px] font-bold uppercase tracking-wider ${isWrong ? 'text-rose-600' : isNextTarget ? 'text-teal-700' : typeStyle.tag}">${slot.label}</div>
           ${
             placed
-              ? `<div class="text-lg sm:text-xl font-extrabold mt-0.5">${placed.part}</div>
-                 <div class="text-[11px] font-medium mt-0.5 opacity-80">${builderState.solved || builderState.showHintsOnBlocks || isWrong ? placed.meaning : '點擊可移除'}</div>`
-              : `<div class="text-xs font-semibold opacity-60 mt-1.5">拖曳或點擊放入</div>`
+              ? `<div class="text-base sm:text-xl font-extrabold mt-0.5 break-all">${placed.part}</div>
+                 <div class="text-[10px] sm:text-[11px] font-semibold mt-0.5 opacity-85">${
+                   builderState.solved || builderState.showHintsOnBlocks || isWrong
+                     ? placed.meaning
+                     : '<span class="inline-flex items-center gap-0.5 text-rose-600/90 font-bold">✕ 點擊移除</span>'
+                 }</div>`
+              : `<div class="text-[11px] sm:text-xs font-bold mt-1.5 ${isNextTarget ? 'text-teal-700' : 'opacity-60'}">${isNextTarget ? '▼ 待填入空槽' : '點擊字塊填入'}</div>`
           }
-        </div>${plus}
+        </button>${plus}
       `;
     })
     .join('');
+
+  builderState.lastPopSlotIdx = -1;
 
   document.getElementById('btn-builder-check').classList.toggle('hidden', builderState.solved);
   document.getElementById('btn-builder-hint').classList.toggle('hidden', builderState.solved);
@@ -598,7 +871,7 @@ export function renderBuilderChallenge() {
         <div class="rounded-2xl bg-slate-50/70 border border-slate-200/80 p-3.5 space-y-2.5">
           <div class="flex items-center justify-between">
             <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold ${p.badge}">${p.title}</span>
-            <span class="text-[11px] text-slate-400">可點擊或拖曳</span>
+            <span class="text-[11px] text-slate-400">點選自動入槽</span>
           </div>
           <div class="flex flex-wrap gap-2">
             ${blocks
@@ -614,9 +887,12 @@ export function renderBuilderChallenge() {
                     ondragend="handleBuilderDragEnd(event)"
                     onclick="placeBuilderBlock('${b.type}', ${bi})"
                     ${builderState.solved ? 'disabled' : ''}
-                    class="px-3.5 py-2 rounded-xl border text-left transition select-none cursor-grab active:cursor-grabbing ${p.card} ${isUsed ? 'opacity-40 ring-1 ring-slate-400' : 'shadow-2xs'}">
-                    <div class="text-sm font-extrabold">${b.part}</div>
-                    ${builderState.showHintsOnBlocks || builderState.solved ? `<div class="text-[11px] opacity-80">${b.meaning}</div>` : ''}
+                    class="touch-target min-h-[42px] px-3.5 py-2 rounded-xl border text-left transition select-none cursor-pointer sm:cursor-grab active:scale-95 ${p.card} ${isUsed ? 'opacity-45 ring-1 ring-slate-400' : 'shadow-2xs'}">
+                    <div class="text-sm font-extrabold flex items-center gap-1">
+                      <span>${b.part}</span>
+                      ${isUsed ? '<span class="text-[10px] font-bold opacity-75">✓</span>' : ''}
+                    </div>
+                    ${builderState.showHintsOnBlocks || builderState.solved ? `<div class="text-[11px] opacity-80">${b.meaning}</div>` : isUsed ? '<div class="text-[10px] opacity-75">點擊收回</div>' : ''}
                   </button>
                 `;
               })
@@ -633,17 +909,62 @@ export function renderBuilderChallenge() {
   refreshIcons();
 }
 
+export function handleBuilderSlotTap(slotIdx) {
+  if (builderState.solved || !builderState.current) return;
+  if (builderState.placed[slotIdx]) {
+    removeBuilderSlot(slotIdx);
+    return;
+  }
+  builderState.activeSlotIdx = slotIdx;
+  renderBuilderChallenge();
+}
+
 export function placeBuilderBlock(type, poolIdx) {
-  if (builderState.solved) return;
-  const block = builderState.pools[type][poolIdx];
+  if (builderState.solved || !builderState.current) return;
+  const block = builderState.pools[type] && builderState.pools[type][poolIdx];
   if (!block) return;
 
+  // 若點擊已放入槽位的字塊，直接從該槽位移除（方便單手觸控反悔）
+  const existingIdx = builderState.placed.findIndex(
+    (pl) => pl && pl.part === block.part && pl.type === block.type
+  );
+  if (existingIdx >= 0) {
+    removeBuilderSlot(existingIdx);
+    return;
+  }
+
   const slots = builderState.current.slots;
-  let targetIdx = slots.findIndex((s, i) => s.type === type && !builderState.placed[i]);
-  if (targetIdx < 0) targetIdx = slots.findIndex((s) => s.type === type);
-  if (targetIdx < 0) return;
+  let targetIdx = -1;
+
+  // 1. 若使用者剛點選指定某個空槽，優先填入該指定空槽
+  if (
+    builderState.activeSlotIdx !== null &&
+    builderState.activeSlotIdx >= 0 &&
+    builderState.activeSlotIdx < builderState.placed.length &&
+    !builderState.placed[builderState.activeSlotIdx]
+  ) {
+    targetIdx = builderState.activeSlotIdx;
+  }
+
+  // 2. 否則優先填入同詞性（字首／字根／字尾）的下一個空槽
+  if (targetIdx < 0) {
+    targetIdx = slots.findIndex((s, i) => s.type === type && !builderState.placed[i]);
+  }
+
+  // 3. 若同詞性槽位已滿但尚有其他空槽，自動填入下一個空槽（由左至右）
+  if (targetIdx < 0) {
+    targetIdx = builderState.placed.findIndex((p) => !p);
+  }
+
+  // 4. 若全部槽位皆已填滿，替換同詞性的槽位（或第 1 個槽位）
+  if (targetIdx < 0) {
+    targetIdx = slots.findIndex((s) => s.type === type);
+    if (targetIdx < 0) targetIdx = 0;
+  }
 
   builderState.placed[targetIdx] = { ...block };
+  builderState.activeSlotIdx = null;
+  builderState.lastPopSlotIdx = targetIdx;
   builderState.wrongSlots = builderState.wrongSlots.filter((i) => i !== targetIdx);
   renderBuilderChallenge();
 }
@@ -652,6 +973,7 @@ export function removeBuilderSlot(slotIdx) {
   if (builderState.solved) return;
   if (!builderState.placed[slotIdx]) return;
   builderState.placed[slotIdx] = null;
+  builderState.activeSlotIdx = slotIdx;
   builderState.wrongSlots = builderState.wrongSlots.filter((i) => i !== slotIdx);
   renderBuilderChallenge();
 }
@@ -659,6 +981,8 @@ export function removeBuilderSlot(slotIdx) {
 export function clearBuilderSlots() {
   if (builderState.solved) return;
   builderState.placed = builderState.current.slots.map(() => null);
+  builderState.activeSlotIdx = null;
+  builderState.lastPopSlotIdx = -1;
   builderState.wrongSlots = [];
   document.getElementById('builder-feedback').classList.add('hidden');
   renderBuilderChallenge();
@@ -785,6 +1109,7 @@ export function checkBuilderAnswer() {
   const streakBonus = builderState.streak >= 3 ? 5 : 0;
   const totalXp = 20 + streakBonus;
   awardXP(totalXp, streakBonus ? `組字挑戰成功 (+${streakBonus} 連勝)` : '組字挑戰成功');
+  recordErrorLogAnswer(`bc-${item.id}`, true);
   recordDailyPracticeProgress();
 
   renderBuilderChallenge();
@@ -1077,6 +1402,51 @@ export function jumpToCheatSheetMorpheme(csId) {
   cheatSheetState.category = 'all';
   cheatSheetState.selectedId = csId;
   requestTabSwitch('morpheme');
+}
+
+export function syncMorphemeStaticLabels() {
+  // 1. 速查表分類按鈕動態筆數
+  const csCounts = {
+    all: MORPHEME_CHEATSHEET.length,
+    prefix: MORPHEME_CHEATSHEET.filter((x) => x.type === 'prefix').length,
+    root: MORPHEME_CHEATSHEET.filter((x) => x.type === 'root').length,
+    suffix: MORPHEME_CHEATSHEET.filter((x) => x.type === 'suffix').length
+  };
+  const csMap = {
+    'cs-cat-all': `全部 (${csCounts.all})`,
+    'cs-cat-prefix': `字首 Prefix (${csCounts.prefix})`,
+    'cs-cat-root': `字根 Root (${csCounts.root})`,
+    'cs-cat-suffix': `字尾 Suffix (${csCounts.suffix})`
+  };
+  Object.entries(csMap).forEach(([id, label]) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = label;
+  });
+
+  // 2. 積木拆解器初始分母
+  const dissectList = getFilteredMorphemeWords();
+  const stageIdxEl = document.getElementById('stage-index-label');
+  if (stageIdxEl) {
+    const currIdx = Math.max(0, dissectList.findIndex((w) => w.id === appState.selectedWordId));
+    stageIdxEl.textContent = `${currIdx + 1} / ${dissectList.length}`;
+  }
+
+  // 3. 組字挑戰初始分母與按鈕數字
+  const bAll = ALL_BUILDER_CHALLENGES.length;
+  const b3 = ALL_BUILDER_CHALLENGES.filter((c) => c.slots.length === 3).length;
+  const b2 = ALL_BUILDER_CHALLENGES.filter((c) => c.slots.length === 2).length;
+  const bfAllEl = document.getElementById('bf-all');
+  if (bfAllEl) bfAllEl.textContent = `全部隨機 (${bAll})`;
+  const bf3El = document.getElementById('bf-3');
+  if (bf3El) bf3El.textContent = `三段式組合 (${b3})`;
+  const bf2El = document.getElementById('bf-2');
+  if (bf2El) bf2El.textContent = `二段式組合 (${b2})`;
+
+  const activeTotal = builderState.queue.length || bAll;
+  const bTotalEl = document.getElementById('builder-total-stat');
+  if (bTotalEl) bTotalEl.textContent = String(activeTotal);
+  const bProgEl = document.getElementById('builder-progress-label');
+  if (bProgEl) bProgEl.textContent = `題目 ${(builderState.qIdx || 0) + 1} / ${activeTotal}`;
 }
 
 export function resetMorphemeModuleState() {

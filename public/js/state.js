@@ -1,5 +1,5 @@
 // =========================================================================
-// 核心狀態層：依帳號 UID 隔離儲存、時間戳雲端同步、XP 升降級與防刷分機制
+// 核心狀態層：依帳號 UID 隔離儲存、時間戳雲端同步、艾賓浩斯錯題曲線與 XP 系統
 // =========================================================================
 
 import { LEVEL_CURVE } from './data/challengeData.js';
@@ -10,6 +10,15 @@ import { showToast, openModal } from './utils.js';
 export const GUEST_STORAGE_KEY = 'medterm_pro_v4_guest';
 export const USER_STORAGE_PREFIX = 'medterm_pro_v4_user_';
 export const ACTIVE_USER_META_KEY = 'medterm_pro_v4_active_user';
+
+export const EBBINGHAUS_STAGES = [
+  { stage: '20分鐘', ms: 20 * 60 * 1000 },
+  { stage: '1天', ms: 24 * 60 * 60 * 1000 },
+  { stage: '3天', ms: 3 * 24 * 60 * 60 * 1000 },
+  { stage: '7天', ms: 7 * 24 * 60 * 60 * 1000 }
+];
+
+export const ERROR_REMOVE_STREAK_TARGET = 2; // 需連續答對 2 次才移出錯題本
 
 function loadCachedActiveUser() {
   try {
@@ -91,6 +100,69 @@ export function sanitizeXP(val) {
   const n = Number(val);
   if (!Number.isFinite(n) || n < 0) return 0;
   return Math.round(n);
+}
+
+export function normalizeErrorLogEntry(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+
+  let stageIdx = EBBINGHAUS_STAGES.findIndex((s) => s.stage === raw.stage);
+  if (stageIdx < 0) {
+    const numericIdx = Number(raw.stageIndex);
+    stageIdx =
+      Number.isInteger(numericIdx) && numericIdx >= 0 && numericIdx < EBBINGHAUS_STAGES.length
+        ? numericIdx
+        : 0;
+  }
+  const stageDef = EBBINGHAUS_STAGES[stageIdx];
+
+  const rawTs = Number(raw.timestamp);
+  const timestamp =
+    Number.isFinite(rawTs) && rawTs > 0 ? Math.round(rawTs) : Date.now() - stageDef.ms;
+
+  const consecutiveCorrect = Math.max(
+    0,
+    Math.min(ERROR_REMOVE_STREAK_TARGET, sanitizeXP(raw.consecutiveCorrect))
+  );
+
+  const rawLastRev = Number(raw.lastReviewedAt);
+  const lastReviewedAt = Number.isFinite(rawLastRev) && rawLastRev > 0 ? Math.round(rawLastRev) : 0;
+
+  const rawNextDue = Number(raw.nextReviewAt);
+  const anchorTime = lastReviewedAt > 0 ? lastReviewedAt : timestamp;
+  const nextReviewAt =
+    Number.isFinite(rawNextDue) && rawNextDue > 0
+      ? Math.round(rawNextDue)
+      : anchorTime + stageDef.ms;
+
+  return {
+    id: String(raw.id),
+    type: String(raw.type || '錯題複習'),
+    refId: raw.refId ? String(raw.refId) : '',
+    title: String(raw.title || ''),
+    detail: String(raw.detail || ''),
+    timestamp,
+    stage: stageDef.stage,
+    stageIndex: stageIdx,
+    consecutiveCorrect,
+    lastReviewedAt,
+    nextReviewAt
+  };
+}
+
+export function isErrorLogDue(entry, now = Date.now()) {
+  if (!entry || typeof entry !== 'object') return false;
+  const dueAt = Number(entry.nextReviewAt);
+  if (!Number.isFinite(dueAt) || dueAt <= 0) return true;
+  return now >= dueAt;
+}
+
+export function getDueErrorLogItems(now = Date.now()) {
+  if (!Array.isArray(appState?.errorLog)) return [];
+  return appState.errorLog.filter((entry) => isErrorLogDue(entry, now));
+}
+
+export function getDueErrorCount(now = Date.now()) {
+  return getDueErrorLogItems(now).length;
 }
 
 export function getLevelInfo(rawXp) {
@@ -196,8 +268,16 @@ function normalizeStateObject(rawObj) {
   merged.completedRoleplays = toUniqueStrArr(merged.completedRoleplays);
   merged.clearedDepts = toUniqueStrArr(merged.clearedDepts);
   merged.unlockedBadges = toUniqueStrArr(merged.unlockedBadges);
+
+  const seenErrIds = new Set();
   merged.errorLog = Array.isArray(merged.errorLog)
-    ? merged.errorLog.filter((e) => e && typeof e === 'object' && e.id)
+    ? merged.errorLog
+        .map(normalizeErrorLogEntry)
+        .filter((e) => {
+          if (!e || seenErrIds.has(e.id)) return false;
+          seenErrIds.add(e.id);
+          return true;
+        })
     : [];
 
   return merged;
@@ -302,7 +382,6 @@ export function switchAccountSession(userInfo = null) {
   const prevTab = appState.activeTab || 'morpheme';
   const nextUid = userInfo?.uid || null;
 
-  // 若切換到不同帳號或登出，先解除雲端寫入鎖，直到新帳號完成雲端讀取
   if (_cloudHydratedUid !== nextUid) {
     _cloudHydratedUid = null;
   }
@@ -360,9 +439,7 @@ export function resetAppStateObject() {
 }
 
 /**
- * 依據時間戳將同一個 UID 的雲端進度與本機離線快取精準同步：
- * - 避免載入前預設 0 XP 把雲端洗掉
- * - 避免取消掌握扣 XP 或刪除錯題後，重新整理又被舊的 Math.max / union 救回來
+ * 依據時間戳將同一個 UID 的雲端進度與本機離線快取精準同步
  */
 export function mergeCloudData(cloud) {
   if (!cloud || typeof cloud !== 'object') return false;
@@ -383,13 +460,10 @@ export function mergeCloudData(cloud) {
 
   _suppressCloudSync = true;
   if (localTime === 0 && cloudTime > 0) {
-    // 本機尚無此帳號修改紀錄 -> 100% 採用雲端紀錄
     replaceAppStateInPlace({ ...normalizedCloud, activeTab: keepTab, updatedAtMs: cloudTime });
   } else if (cloudTime >= localTime) {
-    // 雲端紀錄較新（或相同）-> 以雲端紀錄為準（支援跨裝置扣減 XP、移除錯題、重置等操作）
     replaceAppStateInPlace({ ...normalizedCloud, activeTab: keepTab, updatedAtMs: cloudTime });
   } else {
-    // 本機有離線期間產生的新進度 (localTime > cloudTime) -> 保留本機最新狀態並回寫雲端
     localIsNewer = true;
   }
 
@@ -450,7 +524,7 @@ export function awardXP(amount, reason = '') {
 }
 
 /**
- * 取消掌握時扣回對應經驗值（防止重複點擊「標記掌握 <-> 取消掌握」無限刷經驗漏洞）
+ * 取消掌握時扣回對應經驗值
  */
 export function deductXP(amount, reason = '') {
   const delta = sanitizeXP(amount);
@@ -475,14 +549,102 @@ export function recordDailyPracticeProgress() {
   }
 }
 
+/**
+ * 新增或重置錯題（記錄答錯 timestamp、重設複習階段為 20分鐘，並將連續答對次數歸零）
+ */
 export function addErrorLog(item) {
-  if (!appState.errorLog.some((e) => e.id === item.id)) {
-    appState.errorLog.unshift({ ...item, stage: '20分鐘' });
+  if (!item || !item.id) return;
+  const now = Date.now();
+  const firstStage = EBBINGHAUS_STAGES[0];
+  const existingIdx = appState.errorLog.findIndex((e) => e.id === item.id);
+
+  const nextEntry = normalizeErrorLogEntry({
+    ...(existingIdx >= 0 ? appState.errorLog[existingIdx] : {}),
+    ...item,
+    timestamp: now,
+    stage: firstStage.stage,
+    stageIndex: 0,
+    consecutiveCorrect: 0,
+    lastReviewedAt: 0,
+    nextReviewAt: now + firstStage.ms
+  });
+
+  if (existingIdx >= 0) {
+    appState.errorLog.splice(existingIdx, 1);
   }
+  appState.errorLog.unshift(nextEntry);
+
   saveState();
   if (appState.activeTab === 'practice' && typeof _errorLogChangeHandler === 'function') {
     _errorLogChangeHandler();
   }
+}
+
+/**
+ * 記錄錯題複習作答結果：
+ * - 答對第 1 次：推進艾賓浩斯複習階段（20分鐘 → 1天 → 3天 → 7天），保留於錯題本
+ * - 連續答對滿 2 次：正式從錯題本移出！
+ * - 答錯：連續答對次數歸零並退回「20分鐘」階段
+ */
+export function recordErrorLogAnswer(errorId, isCorrect = true) {
+  if (!errorId || !Array.isArray(appState.errorLog)) return null;
+  const idx = appState.errorLog.findIndex((e) => e.id === errorId);
+  if (idx < 0) return null;
+
+  const now = Date.now();
+  const current = normalizeErrorLogEntry(appState.errorLog[idx]);
+
+  if (!isCorrect) {
+    const resetStage = EBBINGHAUS_STAGES[0];
+    const updated = {
+      ...current,
+      timestamp: now,
+      stage: resetStage.stage,
+      stageIndex: 0,
+      consecutiveCorrect: 0,
+      lastReviewedAt: now,
+      nextReviewAt: now + resetStage.ms
+    };
+    appState.errorLog.splice(idx, 1);
+    appState.errorLog.unshift(updated);
+    saveState();
+    if (appState.activeTab === 'practice' && typeof _errorLogChangeHandler === 'function') {
+      _errorLogChangeHandler();
+    }
+    return { status: 'reset', consecutiveCorrect: 0, stage: updated.stage };
+  }
+
+  const nextStreak = current.consecutiveCorrect + 1;
+  if (nextStreak >= ERROR_REMOVE_STREAK_TARGET) {
+    appState.errorLog.splice(idx, 1);
+    saveState();
+    if (typeof _errorLogChangeHandler === 'function') {
+      _errorLogChangeHandler();
+    }
+    showToast(`🎉 「${current.title}」已連續答對 ${ERROR_REMOVE_STREAK_TARGET} 次，移出錯題本！`, 'success');
+    return { status: 'removed', consecutiveCorrect: nextStreak };
+  }
+
+  const nextStageIdx = Math.min(EBBINGHAUS_STAGES.length - 1, (current.stageIndex || 0) + 1);
+  const nextStageDef = EBBINGHAUS_STAGES[nextStageIdx];
+  const progressed = {
+    ...current,
+    stage: nextStageDef.stage,
+    stageIndex: nextStageIdx,
+    consecutiveCorrect: nextStreak,
+    lastReviewedAt: now,
+    nextReviewAt: now + nextStageDef.ms
+  };
+  appState.errorLog[idx] = progressed;
+  saveState();
+  if (typeof _errorLogChangeHandler === 'function') {
+    _errorLogChangeHandler();
+  }
+  showToast(
+    `✓ 錯題複習答對 (${nextStreak}/${ERROR_REMOVE_STREAK_TARGET})！推進至「${nextStageDef.stage}」階段，再答對 1 次即移出`,
+    'info'
+  );
+  return { status: 'progressed', consecutiveCorrect: nextStreak, stage: nextStageDef.stage };
 }
 
 export function removeErrorLog(id) {
@@ -503,6 +665,8 @@ export function updateGlobalChrome() {
   const checked = appState.checkinDates.includes(todayKey);
   const dailyCount = checked ? 5 : Math.min(5, sanitizeXP(appState.dailyAnsweredCount));
   const dailyPct = Math.round((dailyCount / 5) * 100);
+  const dueCount = getDueErrorCount();
+  const dueBadgeText = dueCount > 99 ? '99+' : String(dueCount);
 
   // Header XP & Level
   const hLv = document.getElementById('header-level-badge');
@@ -520,7 +684,7 @@ export function updateGlobalChrome() {
   const mXp = document.getElementById('mobile-xp-text');
   if (mXp) mXp.textContent = `${appState.xp} XP`;
 
-  // Profile View Live XP & Stats Sync (確保在成就頁加減 XP 時即時更新)
+  // Profile View Live XP & Stats Sync
   const pLv = document.getElementById('profile-level-num');
   if (pLv) pLv.textContent = lv.level;
   const pRank = document.getElementById('profile-rank-name');
@@ -539,11 +703,23 @@ export function updateGlobalChrome() {
   if (pAbbr) pAbbr.textContent = `${appState.masteredAbbrIds.length}/${ABBR_BANK.length}`;
   const pAcc = document.getElementById('profile-stat-accuracy');
   if (pAcc) {
-    const acc =
+    const accText =
       appState.totalAnswered > 0
-        ? Math.round((appState.totalCorrect / appState.totalAnswered) * 100)
-        : 100;
-    pAcc.textContent = `${acc}%`;
+        ? `${Math.round((appState.totalCorrect / appState.totalAnswered) * 100)}%`
+        : '--';
+    pAcc.textContent = accText;
+  }
+
+  // Clinical Abbr Mastery Pill Live Sync
+  const abbrPill = document.getElementById('abbr-mastered-pill');
+  if (abbrPill) {
+    abbrPill.textContent = `已掌握 ${appState.masteredAbbrIds.length} / ${ABBR_BANK.length}`;
+  }
+  const abbrBar = document.getElementById('abbr-mastered-bar');
+  if (abbrBar) {
+    const abbrPct =
+      ABBR_BANK.length > 0 ? Math.round((appState.masteredAbbrIds.length / ABBR_BANK.length) * 100) : 0;
+    abbrBar.style.width = `${abbrPct}%`;
   }
 
   // Streaks
@@ -564,19 +740,27 @@ export function updateGlobalChrome() {
   if (hPill && hText && hShort) {
     if (checked) {
       hPill.className =
-        'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white';
+        'flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white';
       hText.textContent = '今日已簽到 ✓';
       hShort.textContent = '已簽到';
     } else {
       hPill.className =
-        'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer bg-teal-600 hover:bg-teal-700 text-white';
+        'flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer bg-teal-600 hover:bg-teal-700 text-white';
       hText.textContent = `今日練習 ${dailyCount}/5`;
       hShort.textContent = `${dailyCount}/5`;
     }
   }
 
+  // 導覽列「每日練習」到期複習題數紅點數字徽章（無到期題目時自動隱藏）
+  ['nav-due-badge-desktop', 'nav-due-badge-tablet', 'nav-due-badge-mobile'].forEach((badgeId) => {
+    const badgeEl = document.getElementById(badgeId);
+    if (!badgeEl) return;
+    badgeEl.textContent = dueBadgeText;
+    badgeEl.classList.toggle('hidden', dueCount <= 0);
+  });
+
   const sDot = document.getElementById('sidebar-checkin-dot');
-  if (sDot) sDot.classList.toggle('hidden', checked);
+  if (sDot) sDot.classList.toggle('hidden', checked || dueCount > 0);
   const mDot = document.getElementById('mobile-checkin-dot');
-  if (mDot) mDot.classList.toggle('hidden', checked);
+  if (mDot) mDot.classList.toggle('hidden', checked || dueCount > 0);
 }

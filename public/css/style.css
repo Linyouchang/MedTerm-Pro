@@ -69,15 +69,37 @@ body {
   animation: xpPop 2.8s ease forwards;
 }
 
-/* Word-Building Challenge Drag & Drop and Shake Feedback */
+/* Word-Building Challenge Drag & Drop, Touch Targets & Shake Feedback */
+.touch-target {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
 .drop-slot-over {
   border-color: #0d9488 !important;
   background-color: #f0fdfa !important;
   transform: scale(1.02);
 }
+.slot-next-target {
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.18);
+}
 .builder-block-dragging {
   opacity: 0.45;
   transform: scale(0.96);
+}
+@keyframes slotPop {
+  0% {
+    transform: scale(0.94);
+  }
+  60% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.slot-pop {
+  animation: slotPop 0.18s ease-out;
 }
 @keyframes slotShake {
   0%, 100% {

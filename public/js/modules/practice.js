@@ -1,10 +1,10 @@
 // =========================================================================
-// 功能模組 4：每日練習與簽到 (綜合測驗 + 易混淆限時對決 + 遺忘曲線錯題本)
+// 功能模組 4：每日練習與簽到 (綜合測驗 + 易混淆限時對決 + 艾賓浩斯遺忘曲線錯題本)
 // =========================================================================
 
 import { VOCAB_BANK } from '../data/vocabData.js';
-import { ABBR_BANK } from '../data/clinicalData.js';
-import { CONFUSABLE_PAIRS } from '../data/challengeData.js';
+import { ABBR_BANK, EHR_CASES, ROLEPLAY_SCENARIOS } from '../data/clinicalData.js';
+import { CONFUSABLE_PAIRS, BUILDER_CHALLENGES } from '../data/challengeData.js';
 import {
   appState,
   saveState,
@@ -13,9 +13,14 @@ import {
   checkBadgeUnlocks,
   recordDailyPracticeProgress,
   addErrorLog,
+  recordErrorLogAnswer,
+  isErrorLogDue,
+  getDueErrorCount,
+  EBBINGHAUS_STAGES,
+  ERROR_REMOVE_STREAK_TARGET,
   setErrorLogChangeHandler
 } from '../state.js';
-import { shuffle, formatTime, refreshIcons } from '../utils.js';
+import { shuffle, formatTime, showToast, refreshIcons } from '../utils.js';
 
 let dailyQuiz = {
   active: false,
@@ -43,6 +48,43 @@ let duelState = {
   timer: null,
   missed: []
 };
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function formatErrorTimestamp(ts) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return '--';
+  const d = new Date(n);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const min = String(d.getMinutes()).padStart(2, '0');
+  return `${yyyy}/${mm}/${dd} ${hh}:${min}`;
+}
+
+function formatDueCountdown(entry, now = Date.now()) {
+  if (isErrorLogDue(entry, now)) {
+    return { due: true, label: '🔴 已到期應複習' };
+  }
+  const diffMs = Math.max(0, Number(entry.nextReviewAt) - now);
+  const diffMin = Math.ceil(diffMs / 60000);
+  if (diffMin < 60) {
+    return { due: false, label: `⏳ 約 ${diffMin} 分鐘後到期` };
+  }
+  const diffHr = Math.ceil(diffMin / 60);
+  if (diffHr < 24) {
+    return { due: false, label: `⏳ 約 ${diffHr} 小時後到期` };
+  }
+  const diffDay = Math.ceil(diffHr / 24);
+  return { due: false, label: `⏳ 約 ${diffDay} 天後到期` };
+}
 
 export function stopDuelTimer() {
   if (duelState.timer) {
@@ -100,7 +142,179 @@ export function renderPracticeModule() {
   renderErrorLog();
 }
 
-function generateCombinedPool(mode) {
+function buildQuestionFromMistakeEntry(entry) {
+  if (!entry || !entry.id) return null;
+
+  // 1. 醫學單字或魔王挑戰錯題 (w-<wordId>)
+  if (entry.id.startsWith('w-')) {
+    const wordId = entry.id.slice(2);
+    const w = VOCAB_BANK.find((x) => x.id === wordId);
+    if (w) {
+      const distractors = shuffle(VOCAB_BANK.filter((x) => x.id !== w.id).map((x) => x.chinese)).slice(0, 3);
+      const options = shuffle([w.chinese, ...distractors]);
+      return {
+        id: entry.id,
+        tag: `錯題複習 · ${w.department}`,
+        audio: w.term,
+        prompt: `醫學術語「${w.term}」(${w.morphemes.map((m) => m.part).join(' + ')}) 的中文意義為？`,
+        options,
+        ans: options.indexOf(w.chinese),
+        exp: `${w.term} = ${w.chinese}。${w.clinicalTip}`,
+        err: { id: entry.id, type: entry.type || '醫學術語', title: entry.title, detail: entry.detail }
+      };
+    }
+  }
+
+  // 2. 臨床縮寫錯題 (abbr-<ABBR>)
+  if (entry.id.startsWith('abbr-')) {
+    const abbrKey = entry.id.slice(5);
+    const a = ABBR_BANK.find((x) => x.abbr === abbrKey || x.id === entry.refId);
+    if (a) {
+      const distractors = shuffle(ABBR_BANK.filter((x) => x.id !== a.id).map((x) => x.zh)).slice(0, 3);
+      const options = shuffle([a.zh, ...distractors]);
+      return {
+        id: entry.id,
+        tag: `錯題複習 · 臨床縮寫`,
+        audio: a.full.replace(/\(.*?\)/g, '').trim(),
+        prompt: `病歷高頻縮寫「${a.abbr}」(${a.full}) 代表什麼意思？`,
+        options,
+        ans: options.indexOf(a.zh),
+        exp: `${a.abbr} = ${a.zh}。例句：${a.example}`,
+        err: { id: entry.id, type: '臨床縮寫', title: entry.title, detail: entry.detail }
+      };
+    }
+  }
+
+  // 3. 互動式病歷解密錯題 (ehr-...)
+  if (entry.id.startsWith('ehr-')) {
+    for (const c of EHR_CASES) {
+      const eq = c.questions.find((q) => q.id === entry.id);
+      if (eq) {
+        const tagged = eq.options.map((txt, idx) => ({ txt, ok: idx === eq.ans }));
+        const shuffled = shuffle(tagged);
+        return {
+          id: entry.id,
+          tag: `錯題複習 · ${c.dept}病歷解密`,
+          audio: c.subtitle,
+          prompt: eq.prompt,
+          options: shuffled.map((x) => x.txt),
+          ans: shuffled.findIndex((x) => x.ok),
+          exp: eq.exp,
+          err: { id: entry.id, type: '病歷解密', title: entry.title, detail: entry.detail }
+        };
+      }
+    }
+  }
+
+  // 4. 易混淆對決錯題 (cp-...)
+  const cp = CONFUSABLE_PAIRS.find((p) => p.id === entry.id);
+  if (cp) {
+    const askA = Math.random() < 0.5;
+    const target = askA ? cp.a : cp.b;
+    const other = askA ? cp.b : cp.a;
+    const extraDistractors = shuffle(
+      VOCAB_BANK.filter(
+        (w) =>
+          w.term.toLowerCase() !== cp.a.term.toLowerCase() &&
+          w.term.toLowerCase() !== cp.b.term.toLowerCase()
+      ).map((w) => w.term)
+    ).slice(0, 2);
+    const options = shuffle([target.term, other.term, ...extraDistractors]);
+    return {
+      id: entry.id,
+      tag: `錯題複習 · 易混淆辨析`,
+      audio: target.term.replace(/-/g, ''),
+      prompt: `${target.prompt}（請選出正確英文術語）`,
+      options,
+      ans: options.indexOf(target.term),
+      exp: cp.distinction,
+      err: { id: entry.id, type: '易混淆術語', title: entry.title, detail: entry.detail }
+    };
+  }
+
+  // 5. 組字挑戰錯題 (bc-...)
+  if (entry.id.startsWith('bc-')) {
+    const rawBcId = entry.id.slice(3);
+    const bc = BUILDER_CHALLENGES.find((b) => b.id === rawBcId);
+    const autoWordId = rawBcId.startsWith('bc-auto-') ? rawBcId.slice(8) : '';
+    const w = autoWordId ? VOCAB_BANK.find((x) => x.id === autoWordId) : null;
+    const targetTerm = bc ? bc.term : w ? w.term : '';
+    const targetZh = bc ? bc.zh : w ? w.chinese : '';
+    if (targetTerm && targetZh) {
+      const distractors = shuffle(
+        VOCAB_BANK.filter((x) => x.term.toLowerCase() !== targetTerm.toLowerCase()).map((x) => x.term)
+      ).slice(0, 3);
+      const options = shuffle([targetTerm, ...distractors]);
+      return {
+        id: entry.id,
+        tag: `錯題複習 · 組字挑戰`,
+        audio: targetTerm,
+        prompt: `臨床中文「${targetZh}」對應的正確英文醫學組字為？`,
+        options,
+        ans: options.indexOf(targetTerm),
+        exp: entry.detail,
+        err: { id: entry.id, type: '組字挑戰', title: entry.title, detail: entry.detail }
+      };
+    }
+  }
+
+  // 6. 護病對話角色扮演錯題 (rp-<scId>-<turnIdx>)
+  if (entry.id.startsWith('rp-')) {
+    const lastDash = entry.id.lastIndexOf('-');
+    const scId = entry.id.slice(3, lastDash);
+    const turnIdx = Number(entry.id.slice(lastDash + 1));
+    const sc = ROLEPLAY_SCENARIOS.find((s) => s.id === scId);
+    const turn = sc && sc.turns[turnIdx];
+    if (turn) {
+      const tagged = turn.options.map((o) => ({ txt: o.text, ok: Boolean(o.good), fb: o.fb }));
+      const shuffled = shuffle(tagged);
+      const goodOpt = turn.options.find((o) => o.good);
+      return {
+        id: entry.id,
+        tag: `錯題複習 · 臨床溝通`,
+        audio: turn.ptEn,
+        prompt: `病人表示：「${turn.ptEn}」(${turn.ptZh})，下列何者為最適當的護理應對？`,
+        options: shuffled.map((x) => x.txt),
+        ans: shuffled.findIndex((x) => x.ok),
+        exp: goodOpt ? goodOpt.fb : entry.detail,
+        err: { id: entry.id, type: '臨床溝通', title: entry.title, detail: entry.detail }
+      };
+    }
+  }
+
+  return null;
+}
+
+function generateCombinedPool(mode, focusErrorId = null) {
+  if (mode === 'mistakes' && appState.errorLog.length > 0) {
+    const now = Date.now();
+    let orderedEntries = [...appState.errorLog];
+
+    if (focusErrorId) {
+      const target = orderedEntries.find((e) => e.id === focusErrorId);
+      if (target) {
+        const singleQ = buildQuestionFromMistakeEntry(target);
+        if (singleQ) return [singleQ];
+      }
+    }
+
+    // 優先排列已到期的錯題，其次依到期時間由近至遠排序
+    orderedEntries.sort((a, b) => {
+      const aDue = isErrorLogDue(a, now) ? 0 : 1;
+      const bDue = isErrorLogDue(b, now) ? 0 : 1;
+      if (aDue !== bDue) return aDue - bDue;
+      return (a.nextReviewAt || 0) - (b.nextReviewAt || 0);
+    });
+
+    const built = orderedEntries
+      .map((e) => buildQuestionFromMistakeEntry(e))
+      .filter(Boolean);
+
+    if (built.length > 0) {
+      return built.slice(0, 8);
+    }
+  }
+
   const pool = [];
   VOCAB_BANK.forEach((w) => {
     const distractors = shuffle(VOCAB_BANK.filter((x) => x.id !== w.id).map((x) => x.chinese)).slice(
@@ -134,24 +348,22 @@ function generateCombinedPool(mode) {
       err: {
         id: `abbr-${a.abbr}`,
         type: '臨床縮寫',
+        refId: a.id,
         title: `${a.abbr} (${a.zh})`,
         detail: `${a.full} — ${a.tip}`
       }
     });
   });
 
-  if (mode === 'mistakes' && appState.errorLog.length > 0) {
-    const errIds = new Set(appState.errorLog.map((e) => e.id));
-    const errTitles = appState.errorLog.map((e) => e.title.split(' ')[0].toLowerCase());
-    const matched = pool.filter(
-      (p) => errIds.has(p.id) || errTitles.some((t) => p.err.title.toLowerCase().includes(t))
-    );
-    if (matched.length > 0) return shuffle(matched).slice(0, 8);
-  }
   return shuffle(pool).slice(0, mode === 'daily' ? 5 : 10);
 }
 
-export function startDailyQuiz(mode) {
+export function startDailyQuiz(mode, focusErrorId = null) {
+  if (mode === 'mistakes' && appState.errorLog.length === 0) {
+    showToast('目前錯題本沒有待複習題目，已為您開啟每日綜合練習！', 'info');
+    mode = 'daily';
+  }
+
   stopDuelTimer();
   duelState.active = false;
   duelState.view = 'idle';
@@ -159,7 +371,7 @@ export function startDailyQuiz(mode) {
   dailyQuiz = {
     active: true,
     mode,
-    questions: generateCombinedPool(mode),
+    questions: generateCombinedPool(mode, focusErrorId),
     idx: 0,
     score: 0,
     combo: 0,
@@ -179,6 +391,15 @@ export function startDailyQuiz(mode) {
   refreshIcons();
 }
 
+export function startMistakeSingleQuiz(errorId) {
+  if (!errorId) return;
+  startDailyQuiz('mistakes', errorId);
+  const arenaEl = document.getElementById('quiz-arena');
+  if (arenaEl && typeof arenaEl.scrollIntoView === 'function') {
+    arenaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
 export function endDailyQuiz() {
   if (dailyQuiz.timer) clearInterval(dailyQuiz.timer);
   dailyQuiz.active = false;
@@ -195,6 +416,7 @@ function renderDailyQuizArena() {
     return;
   }
   if (!dailyQuiz.active) {
+    const dueNow = getDueErrorCount();
     const summary =
       dailyQuiz.questions.length > 0 && dailyQuiz.idx > 0
         ? `<div class="p-4 rounded-xl bg-teal-50 border border-teal-100 text-sm font-bold text-teal-800">🏁 上回練習結算：獲得 ${dailyQuiz.score} XP（連擊 x${dailyQuiz.combo}）</div>`
@@ -203,7 +425,7 @@ function renderDailyQuizArena() {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">
           <h2 class="font-bold text-base text-slate-900">準備好開始今日臨床綜合練習了嗎？</h2>
-          <p class="text-xs sm:text-sm text-slate-500">題庫動態整合 ${VOCAB_BANK.length} 個專科單字、${ABBR_BANK.length} 組臨床縮寫，或挑戰 16 組「易混淆限時二選一對決」！</p>
+          <p class="text-xs sm:text-sm text-slate-500">題庫動態整合 ${VOCAB_BANK.length} 個專科單字、${ABBR_BANK.length} 組臨床縮寫，或挑戰 ${CONFUSABLE_PAIRS.length} 組「易混淆限時二選一對決」！${dueNow > 0 ? `<strong class="text-rose-600">（目前有 ${dueNow} 題錯題已到期應複習）</strong>` : ''}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
           <button onclick="startDailyQuiz('daily')" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold cursor-pointer">
@@ -225,12 +447,14 @@ function renderDailyQuizArena() {
     return;
   }
 
+  const safeAudio = String(q.audio || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
   el.innerHTML = `
     <div class="space-y-5">
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
           <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold">第 ${dailyQuiz.idx + 1} / ${dailyQuiz.questions.length} 題</span>
-          <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">${q.tag}</span>
+          <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-bold">${escapeHtml(q.tag)}</span>
           ${dailyQuiz.mode === 'sprint' ? `<span id="quiz-timer" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-mono text-xs font-bold">${formatTime(dailyQuiz.timeLeft)}</span>` : ''}
           ${dailyQuiz.combo >= 2 ? `<span class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 text-xs font-bold">🔥 Combo x${dailyQuiz.combo}</span>` : ''}
         </div>
@@ -238,8 +462,8 @@ function renderDailyQuizArena() {
       </div>
 
       <div class="flex items-start justify-between gap-3">
-        <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">${q.prompt}</h3>
-        <button onclick="speakUS('${q.audio.replace(/'/g, "\\'")}', 0.95)" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 flex items-center justify-center shrink-0 cursor-pointer" title="聽發音">
+        <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">${escapeHtml(q.prompt)}</h3>
+        <button onclick="speakUS('${safeAudio}', 0.95)" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 flex items-center justify-center shrink-0 cursor-pointer" title="聽發音">
           <i data-lucide="volume-2" class="w-4 h-4"></i>
         </button>
       </div>
@@ -249,7 +473,7 @@ function renderDailyQuizArena() {
           .map(
             (opt, i) => `
               <button onclick="submitDailyQuizAns(${i})" class="dq-opt text-left p-3.5 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/40 text-sm font-semibold text-slate-800 transition cursor-pointer">
-                <span class="text-slate-400 mr-2">${String.fromCharCode(65 + i)}.</span>${opt}
+                <span class="text-slate-400 mr-2">${String.fromCharCode(65 + i)}.</span>${escapeHtml(opt)}
               </button>
             `
           )
@@ -269,15 +493,24 @@ export function submitDailyQuizAns(optIdx) {
   const ok = optIdx === q.ans;
   appState.totalAnswered += 1;
 
+  let reviewProgressNote = '';
   if (ok) {
     appState.totalCorrect += 1;
     dailyQuiz.combo += 1;
     const xpGain = 15 + (dailyQuiz.combo >= 3 ? 5 : 0);
     dailyQuiz.score += xpGain;
     awardXP(xpGain, dailyQuiz.combo >= 3 ? '答對 + 連擊獎勵' : '答對題目');
+
+    const errRes = recordErrorLogAnswer(q.err.id, true);
+    if (errRes?.status === 'removed') {
+      reviewProgressNote = `<div class="mt-1.5 text-xs font-bold text-emerald-700">🎉 本題已連續答對 ${ERROR_REMOVE_STREAK_TARGET} 次，正式從錯題本移出！</div>`;
+    } else if (errRes?.status === 'progressed') {
+      reviewProgressNote = `<div class="mt-1.5 text-xs font-bold text-teal-700">📈 錯題連對進度：${errRes.consecutiveCorrect} / ${ERROR_REMOVE_STREAK_TARGET} 次（推進至「${errRes.stage}」階段，再答對 1 次即移出錯題本）</div>`;
+    }
   } else {
     dailyQuiz.combo = 0;
     addErrorLog(q.err);
+    reviewProgressNote = `<div class="mt-1.5 text-xs font-bold text-rose-700">⏱️ 已記錄答錯時間並重設為「20分鐘」複習階段（連對進度歸零：0 / ${ERROR_REMOVE_STREAK_TARGET}）</div>`;
   }
 
   recordDailyPracticeProgress();
@@ -292,7 +525,11 @@ export function submitDailyQuizAns(optIdx) {
   fb.classList.remove('hidden');
   fb.className = `p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'}`;
   fb.innerHTML = `
-    <div><strong>${ok ? '✓ 答對了！' : '✕ 答錯（已收錄錯題本）'}</strong><div class="text-xs mt-0.5">${q.exp}</div></div>
+    <div>
+      <strong>${ok ? '✓ 答對了！' : '✕ 答錯（已收錄錯題本）'}</strong>
+      <div class="text-xs mt-0.5">${escapeHtml(q.exp)}</div>
+      ${reviewProgressNote}
+    </div>
     <button onclick="nextDailyQuizQ()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0 cursor-pointer">
       ${dailyQuiz.idx + 1 < dailyQuiz.questions.length ? '下一題 →' : '完成結算'}
     </button>
@@ -459,6 +696,7 @@ export function submitDuelChoice(pickIdx) {
     const xpGain = 15 + (duelState.combo >= 3 ? 5 : 0);
     duelState.xpEarned += xpGain;
     awardXP(xpGain, duelState.combo >= 3 ? '易混淆對決連擊' : '易混淆對決答對');
+    recordErrorLogAnswer(q.pair.id, true);
   } else {
     duelState.combo = 0;
     duelState.missed.push(q.pair);
@@ -574,7 +812,7 @@ function renderConfusableDuelSummary() {
       ${missedHtml}
       <div class="flex flex-wrap items-center justify-center gap-2.5 pt-2">
         <button onclick="startConfusableDuel()" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold cursor-pointer">再戰一回合</button>
-        <button onclick="openConfusableReference()" class="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer">查看全部 16 組對照</button>
+        <button onclick="openConfusableReference()" class="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer">查看全部 ${CONFUSABLE_PAIRS.length} 組對照</button>
         <button onclick="exitConfusableDuel()" class="px-5 py-2.5 rounded-xl text-slate-500 hover:text-slate-800 text-xs sm:text-sm font-semibold cursor-pointer">返回每日練習</button>
       </div>
     </div>
@@ -587,7 +825,7 @@ function renderConfusableReference() {
     <div class="space-y-4 fade-in">
       <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
         <div>
-          <h2 class="font-bold text-base text-slate-900">臨床 16 組高頻易混淆術語對照表</h2>
+          <h2 class="font-bold text-base text-slate-900">臨床 ${CONFUSABLE_PAIRS.length} 組高頻易混淆術語對照表</h2>
           <p class="text-xs text-slate-500">實習前快速掃描易誤讀成對術語，避免交班與給藥失誤</p>
         </div>
         <div class="flex items-center gap-2">
@@ -621,36 +859,96 @@ function renderConfusableReference() {
 }
 
 // -------------------------------------------------------------------------
-// 遺忘曲線錯題本渲染
+// 艾賓浩斯遺忘曲線錯題本渲染（含答錯時間戳記、4 階段標記與連續答對 2 次移出進度）
 // -------------------------------------------------------------------------
 export function renderErrorLog() {
   const countEl = document.getElementById('error-count-label');
+  const dueCountEl = document.getElementById('error-due-count-label');
+  const duePillEl = document.getElementById('error-due-pill');
   const grid = document.getElementById('error-notebook-grid');
   if (!countEl || !grid) return;
 
-  countEl.textContent = appState.errorLog.length;
+  const now = Date.now();
+  const dueCount = getDueErrorCount(now);
+  countEl.textContent = String(appState.errorLog.length);
+  if (dueCountEl) dueCountEl.textContent = String(dueCount);
+  if (duePillEl) duePillEl.classList.toggle('hidden', dueCount <= 0);
+
   if (appState.errorLog.length === 0) {
     grid.innerHTML = `<div class="col-span-full p-6 rounded-xl bg-slate-50 text-center text-xs text-slate-400">目前沒有待複習的錯題，保持得很棒！</div>`;
     return;
   }
+
   grid.innerHTML = appState.errorLog
-    .map(
-      (e) => `
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-col justify-between gap-2.5">
-          <div>
-            <div class="flex items-center justify-between text-[11px] mb-1">
-              <span class="font-bold text-rose-600">${e.type}</span>
-              <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">遺忘曲線：${e.stage || '1天'}</span>
+    .map((e) => {
+      const dueInfo = formatDueCountdown(e, now);
+      const streak = Math.min(ERROR_REMOVE_STREAK_TARGET, Number(e.consecutiveCorrect) || 0);
+      const safeIdJs = String(e.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+      const stageRailHtml = EBBINGHAUS_STAGES.map((st) => {
+        const isCurrent = (e.stage || '20分鐘') === st.stage;
+        return `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${
+          isCurrent
+            ? 'bg-amber-500 text-white'
+            : 'bg-white border border-slate-200 text-slate-400'
+        }">${st.stage}</span>`;
+      }).join('<span class="text-slate-300 text-[10px]">→</span>');
+
+      const streakDotsHtml = Array.from({ length: ERROR_REMOVE_STREAK_TARGET })
+        .map(
+          (_, idx) =>
+            `<span class="w-2.5 h-2.5 rounded-full inline-block ${
+              idx < streak ? 'bg-emerald-500' : 'bg-slate-200'
+            }"></span>`
+        )
+        .join('');
+
+      return `
+        <div class="p-4 rounded-xl border flex flex-col justify-between gap-3 ${
+          dueInfo.due
+            ? 'bg-rose-50/40 border-rose-200/90'
+            : 'bg-slate-50 border-slate-200/70'
+        }">
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+              <span class="font-bold text-rose-600">${escapeHtml(e.type)}</span>
+              <span class="px-2 py-0.5 rounded-full font-bold ${
+                dueInfo.due
+                  ? 'bg-rose-100 text-rose-700 border border-rose-200'
+                  : 'bg-slate-200/70 text-slate-600'
+              }">${dueInfo.label}</span>
             </div>
-            <div class="font-bold text-sm text-slate-900">${e.title}</div>
-            <p class="text-xs text-slate-600 mt-0.5 leading-relaxed">${e.detail}</p>
+
+            <div class="font-bold text-sm text-slate-900 break-words">${escapeHtml(e.title)}</div>
+            <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(e.detail)}</p>
+
+            <!-- 遺忘曲線 4 階段與答錯時間戳記 -->
+            <div class="pt-1 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1">
+                <span class="text-[10px] font-semibold text-slate-400 mr-0.5">複習階段：</span>
+                ${stageRailHtml}
+              </div>
+              <div class="text-[11px] font-mono text-slate-400">
+                答錯時間：${formatErrorTimestamp(e.timestamp)}
+              </div>
+            </div>
           </div>
-          <div class="flex justify-end">
-            <button onclick="removeErrorLog('${e.id}')" class="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer">✓ 已學會移除</button>
+
+          <div class="pt-2.5 border-t border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 text-[11px] font-bold ${
+              streak > 0 ? 'text-emerald-700' : 'text-slate-500'
+            }">
+              <span class="inline-flex items-center gap-1">${streakDotsHtml}</span>
+              <span>連對 ${streak} / ${ERROR_REMOVE_STREAK_TARGET} 次移出</span>
+            </div>
+            <button type="button" onclick="startMistakeSingleQuiz('${safeIdJs}')"
+              class="touch-target px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer">
+              🎯 複習此題
+            </button>
           </div>
         </div>
-      `
-    )
+      `;
+    })
     .join('');
 }
 

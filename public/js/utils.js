@@ -12,21 +12,47 @@ export function refreshIcons() {
 }
 
 /**
- * 使用 Web Speech API 朗讀美式英文
+ * 檢查目前瀏覽器環境是否完整支援 Web Speech API 語音合成
+ */
+export function isSpeechSynthesisSupported() {
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.speechSynthesis) &&
+    typeof window.speechSynthesis.speak === 'function' &&
+    typeof SpeechSynthesisUtterance !== 'undefined'
+  );
+}
+
+/**
+ * 使用 Web Speech API 朗讀美式英文（含 window.speechSynthesis 支援度檢查與錯誤防呆）
  */
 export function speakUS(text, rate = 1.0) {
   try {
-    if (!('speechSynthesis' in window)) {
-      showToast('此瀏覽器不支援語音合成功能', 'warning');
-      return;
+    const cleanText = String(text ?? '').trim();
+    if (!cleanText) return false;
+
+    if (!isSpeechSynthesisSupported()) {
+      showToast('目前瀏覽器環境不支援語音朗讀，建議使用 Chrome、Edge 或 Safari 開啟', 'warning');
+      return false;
     }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
+
+    if (typeof window.speechSynthesis.cancel === 'function') {
+      window.speechSynthesis.cancel();
+    }
+
+    const utter = new SpeechSynthesisUtterance(cleanText);
     utter.lang = 'en-US';
-    utter.rate = rate;
+    utter.rate = Number.isFinite(Number(rate)) ? Number(rate) : 1.0;
+    utter.onerror = (event) => {
+      const errType = event?.error || '';
+      if (errType === 'canceled' || errType === 'interrupted') return;
+      showToast('語音播放失敗，請確認裝置音量或語音引擎設定', 'warning');
+    };
     window.speechSynthesis.speak(utter);
+    return true;
   } catch (e) {
-    showToast('語音播放失敗，請稍後再試', 'warning');
+    showToast('目前環境無法播放語音，請稍後再試或更換瀏覽器', 'warning');
+    return false;
   }
 }
 

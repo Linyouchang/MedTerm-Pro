@@ -1,11 +1,15 @@
 // =========================================================================
-// 功能模組 2：完整單字庫 (科別與掌握度篩選、即時搜尋、標記掌握)
+// 功能模組 2：完整單字庫 (分批載入 24 筆、科別與掌握度篩選、搜尋、拆解字根導流)
 // =========================================================================
 
 import { VOCAB_BANK, DEPARTMENTS } from '../data/vocabData.js';
 import { appState, saveLocalUIState, awardXP, deductXP } from '../state.js';
 import { refreshIcons } from '../utils.js';
 import { renderMorphemeStage } from './morpheme.js';
+
+const VOCAB_PAGE_SIZE = 24; // 同時為 2 欄與 3 欄網格的公倍數，確保平板與桌機排版整齊且手機不卡頓
+let vocabVisibleLimit = VOCAB_PAGE_SIZE;
+let lastVocabQuery = '';
 
 export function renderVocabModule() {
   document.getElementById('vocab-dept-chips').innerHTML = DEPARTMENTS.map((d) => {
@@ -34,14 +38,21 @@ export function renderVocabModule() {
 
 export function setVocabDept(dept) {
   appState.vocabDeptFilter = dept;
+  vocabVisibleLimit = VOCAB_PAGE_SIZE;
   saveLocalUIState();
   renderVocabModule();
 }
 
 export function setMasteryFilter(mode) {
   appState.vocabMasteryFilter = mode;
+  vocabVisibleLimit = VOCAB_PAGE_SIZE;
   saveLocalUIState();
   renderVocabModule();
+}
+
+export function loadMoreVocab() {
+  vocabVisibleLimit += VOCAB_PAGE_SIZE;
+  renderVocabList();
 }
 
 export function toggleMasteredWord(wordId) {
@@ -63,6 +74,11 @@ export function renderVocabList() {
   document.getElementById('vocab-total-summary').textContent = VOCAB_BANK.length;
 
   const q = (document.getElementById('vocab-search')?.value || '').trim().toLowerCase();
+  if (q !== lastVocabQuery) {
+    lastVocabQuery = q;
+    vocabVisibleLimit = VOCAB_PAGE_SIZE;
+  }
+
   const filtered = VOCAB_BANK.filter((w) => {
     const matchDept = appState.vocabDeptFilter === '全部' || w.department === appState.vocabDeptFilter;
     const isM = appState.masteredIds.includes(w.id);
@@ -85,7 +101,11 @@ export function renderVocabList() {
     return;
   }
 
-  grid.innerHTML = filtered
+  const visibleItems = filtered.slice(0, vocabVisibleLimit);
+  const remaining = filtered.length - visibleItems.length;
+  const nextBatch = Math.min(VOCAB_PAGE_SIZE, remaining);
+
+  const cardsHtml = visibleItems
     .map((w) => {
       const isM = appState.masteredIds.includes(w.id);
       const pills = w.morphemes
@@ -132,12 +152,30 @@ export function renderVocabList() {
             </button>
             <button onclick="jumpToMorpheme('${w.id}')"
               class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-teal-700 text-white text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
-              <i data-lucide="blocks" class="w-3.5 h-3.5"></i> 積木拆解
+              <i data-lucide="blocks" class="w-3.5 h-3.5"></i> 拆解字根
             </button>
           </div>
         </div>
       `;
     })
     .join('');
+
+  const paginationFooterHtml = `
+    <div class="col-span-full flex flex-col items-center gap-2.5 pt-3">
+      <div class="text-xs font-medium text-slate-400">
+        目前顯示 <strong class="text-slate-600">${visibleItems.length}</strong> / 共 <strong class="text-slate-600">${filtered.length}</strong> 個醫學單字
+      </div>
+      ${
+        remaining > 0
+          ? `<button onclick="loadMoreVocab()" class="px-6 py-2.5 rounded-xl bg-white hover:bg-teal-50 border border-slate-200 hover:border-teal-300 text-xs sm:text-sm font-bold text-slate-700 hover:text-teal-800 transition flex items-center gap-2 cursor-pointer shadow-2xs">
+               <i data-lucide="chevrons-down" class="w-4 h-4 text-teal-600"></i>
+               <span>載入更多單字（+${nextBatch} 詞，剩餘 ${remaining} 詞）</span>
+             </button>`
+          : ''
+      }
+    </div>
+  `;
+
+  grid.innerHTML = cardsHtml + paginationFooterHtml;
   refreshIcons();
 }

@@ -1,5 +1,6 @@
 // =========================================================================
-// 資料層：臨床高頻縮寫庫 (ABBR_BANK - 170 組) 與臨床對話情境
+// 資料層：臨床高頻縮寫庫 (ABBR_BANK - 170 組，含 JCI 高風險警示)、
+//         4 回合臨床護病對話情境 (ROLEPLAY_SCENARIOS) 與互動式病歷解密 (EHR_CASES)
 // =========================================================================
 
 export const ABBR_BANK = [
@@ -71,7 +72,9 @@ export const ABBR_BANK = [
     "category": "給藥與醫囑",
     "example": "Give Insulin Glargine 12 units SubQ at bedtime.",
     "exampleZh": "睡前皮下注射長效胰島素 12 單位。",
-    "tip": "腹部、上臂外側與大腿前外側須輪替注射部位以防脂肪萎縮或硬塊。"
+    "tip": "腹部、上臂外側與大腿前外側須輪替注射部位以防脂肪萎縮或硬塊。",
+    "jciHighRisk": true,
+    "jciWarning": "ISMP／JCI 高風險易混淆縮寫：舊式縮寫「SC」或「SQ」手寫時極易誤讀為「SL」（舌下含服）或「5 every」；臨床應改用「SubQ」或完整書寫「subcutaneously」。"
   },
   {
     "id": "abbr-bid",
@@ -101,7 +104,9 @@ export const ABBR_BANK = [
     "category": "給藥與醫囑",
     "example": "Apply topical hydrocortisone cream QID to affected area.",
     "exampleZh": "每日四次於患部塗抹外用類固醇藥膏。",
-    "tip": "通常為三餐與睡前（09-13-17-21），與嚴格每 6 小時的 q6h 不同。"
+    "tip": "通常為三餐與睡前（09-13-17-21），與嚴格每 6 小時的 q6h 不同。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 高風險易混淆提醒：「QID」（每日四次）與手寫「QD」（每日一次）、「QOD」（隔日一次）外觀高度相似，執行三讀五對時務必再次核對標準給藥時間。"
   },
   {
     "id": "abbr-acpc",
@@ -121,7 +126,9 @@ export const ABBR_BANK = [
     "category": "給藥與醫囑",
     "example": "Administer Zolpidem 5mg PO HS PRN for insomnia.",
     "exampleZh": "失眠時視需要於睡前口服安眠藥 5 毫克。",
-    "tip": "給予鎮靜安眠藥後應立即拉起雙側床欄並衛教防跌倒安全。"
+    "tip": "給予鎮靜安眠藥後應立即拉起雙側床欄並衛教防跌倒安全。",
+    "jciHighRisk": true,
+    "jciWarning": "ISMP／JCI 高風險易混淆縮寫：「HS」（睡前 Hora Somni）常與「h.s.」（半強度 Half-strength）混淆，曾導致外用或沖洗藥液濃度錯誤！建議明確書寫「at bedtime」。"
   },
   {
     "id": "abbr-qd",
@@ -131,7 +138,9 @@ export const ABBR_BANK = [
     "category": "給藥與醫囑",
     "example": "Administer amlodipine 5 mg orally QD each morning for blood pressure control.",
     "exampleZh": "每日早晨口服給予 amlodipine 5 mg 一次以控制血壓。",
-    "tip": "手寫 QD 易與 QID 或 QOD 混淆，臨床電子醫囑與國際病安規範建議優先改寫為 daily 以防給藥頻率錯誤。"
+    "tip": "手寫 QD 易與 QID 或 QOD 混淆，臨床電子醫囑與國際病安規範建議優先改寫為 daily 以防給藥頻率錯誤。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 官方禁用縮寫 (Do Not Use)：手寫「QD」或「Q.D.」的句點與字母 D 極易被誤看成「QID」（每日四次，劑量暴增 4 倍！）或「QOD」（隔日一次）。請一律完整書寫「daily」。"
   },
   {
     "id": "abbr-qod",
@@ -141,7 +150,9 @@ export const ABBR_BANK = [
     "category": "給藥與醫囑",
     "example": "Take prednisolone 10 mg orally QOD with breakfast during the steroid taper.",
     "exampleZh": "類固醇減量期間，請每隔一日隨早餐口服 prednisolone 10 mg。",
-    "tip": "QOD 手寫時極易誤讀為 QD 或 QID，屬於高風險縮寫；核對給藥紀錄單時務必確認前一日是否已給藥。"
+    "tip": "QOD 手寫時極易誤讀為 QD 或 QID，屬於高風險縮寫；核對給藥紀錄單時務必確認前一日是否已給藥。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 官方禁用縮寫 (Do Not Use)：手寫「QOD」或「Q.O.D.」中間的 O 與句點極易被誤讀為「QD」（每日一次）或「QID」（每日四次）。請一律完整書寫「every other day」。"
   },
   {
     "id": "abbr-sl",
@@ -231,7 +242,9 @@ export const ABBR_BANK = [
     "category": "給藥與醫囑",
     "example": "Titrate norepinephrine at 4 mcg per minute to keep mean arterial pressure above 65 mmHg.",
     "exampleZh": "以每分鐘 4 微克調整 norepinephrine 劑量，維持平均動脈壓大於 65 mmHg。",
-    "tip": "1 mg 等於 1000 mcg；臨床嚴禁手寫希臘字母縮寫 μg，以免誤看成 mg 造成千倍劑量過量的致命意外。"
+    "tip": "1 mg 等於 1000 mcg；臨床嚴禁手寫希臘字母縮寫 μg，以免誤看成 mg 造成千倍劑量過量的致命意外。",
+    "jciHighRisk": true,
+    "jciWarning": "ISMP／JCI 劑量單位高風險警示：嚴禁手寫希臘字母「µg」，因為「µ」極易被誤看成「m」（變成 mg 毫克，造成 1,000 倍致死過量）！請一律使用「mcg」或完整書寫「microgram」。"
   },
   {
     "id": "abbr-meq",
@@ -342,6 +355,66 @@ export const ABBR_BANK = [
     "example": "Flush the PEG tube with 30 mL of warm water before and after crushed medications.",
     "exampleZh": "經胃造廔管給予磨粉藥物前後，均以 30 mL 溫開水沖洗管路。",
     "tip": "每日觀察造廔口周圍皮膚有無紅腫滲液，成熟造廔管應每日輕柔旋轉 360 度並確認外固定盤鬆緊適中，預防埋入式擋板症候群。"
+  },
+  {
+    "id": "abbr-u",
+    "abbr": "U",
+    "full": "Unit (JCI Do Not Use — write \"unit\")",
+    "zh": "單位（胰島素／肝素常用）",
+    "category": "給藥與醫囑",
+    "example": "Legacy order read Regular Insulin 4 U SubQ; clarified with MD as 4 units.",
+    "exampleZh": "舊式醫囑寫短效胰島素 4 U 皮下注射；已向醫師確認為 4 units（單位）。",
+    "tip": "胰島素與肝素屬於高警訊藥物，給藥前務必執行雙人獨立核對 (Double check)。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 官方禁用縮寫 (Do Not Use)：手寫「U」（如 4U）極易被誤讀為數字「0」（變成 40 單位，劑量暴增 10 倍！）或數字「4」、「cc」，引發致命性低血糖！臨床必須完整書寫「unit」。"
+  },
+  {
+    "id": "abbr-iu",
+    "abbr": "IU",
+    "full": "International Unit (JCI Do Not Use — write \"International Unit\")",
+    "zh": "國際單位",
+    "category": "給藥與醫囑",
+    "example": "Clarify written vitamin D 1000 IU PO order; spell out International Units in EHR.",
+    "exampleZh": "核對維生素 D 1000 IU 口服醫囑；於電子病歷應完整拼寫 International Units。",
+    "tip": "脂溶性維生素或生物製劑常以國際單位計量，轉錄醫囑時切勿簡寫為 IU。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 官方禁用縮寫 (Do Not Use)：手寫「IU」極易被誤看成「IV」（靜脈注射）或數字「10」，導致給藥途徑錯誤或十倍劑量差錯！必須完整書寫「International Unit」。"
+  },
+  {
+    "id": "abbr-ms",
+    "abbr": "MS",
+    "full": "Morphine Sulfate / Magnesium Sulfate (JCI Do Not Use)",
+    "zh": "硫酸嗎啡（亦易誤指硫酸鎂／多發性硬化症）",
+    "category": "給藥與醫囑",
+    "example": "Ambiguous order for MS 2 mg IV STAT held pending MD clarification of Morphine sulfate.",
+    "exampleZh": "語意不清之 MS 2 mg 靜脈立即給藥醫囑已暫緩執行，待醫師確認是否為硫酸嗎啡。",
+    "tip": "遇到模糊縮寫醫囑時，護理師應秉持病人安全原則暫緩給藥並立即向開立醫師確認 (Clarify order)。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 官方禁用縮寫 (Do Not Use)：「MS」可能代表鴉片類止痛藥 Morphine sulfate（硫酸嗎啡）或抗痙攣藥 Magnesium sulfate（硫酸鎂），在病史中亦指 Multiple Sclerosis！必須完整書寫藥名。"
+  },
+  {
+    "id": "abbr-mso4",
+    "abbr": "MSO4",
+    "full": "Morphine Sulfate (JCI Do Not Use — write \"Morphine sulfate\")",
+    "zh": "硫酸嗎啡（鴉片類強效止痛藥）",
+    "category": "給藥與醫囑",
+    "example": "Do not abbreviate Morphine sulfate as MSO4 on the handwritten verbal order sheet.",
+    "exampleZh": "切勿在手寫口頭醫囑單上將硫酸嗎啡縮寫為 MSO4。",
+    "tip": "靜脈注射嗎啡後須密切監測呼吸速率 (RR < 12 次/分警覺呼吸抑制)、血氧與鎮靜程度，備妥解毒劑 Naloxone。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 官方禁用縮寫 (Do Not Use)：「MSO4」（硫酸嗎啡）與「MgSO4」（硫酸鎂）拼法極度相似，誤給嗎啡將導致嚴重呼吸抑制甚至死亡！務必完整拼寫「Morphine sulfate」。"
+  },
+  {
+    "id": "abbr-mgso4",
+    "abbr": "MgSO4",
+    "full": "Magnesium Sulfate (JCI Do Not Use — write \"Magnesium sulfate\")",
+    "zh": "硫酸鎂（子癇前症防痙攣／電解質補充）",
+    "category": "給藥與醫囑",
+    "example": "Avoid writing MgSO4; spell out Magnesium sulfate 4 g IVPB loading dose.",
+    "exampleZh": "避免簡寫為 MgSO4；應完整書寫硫酸鎂 4 克靜脈點滴負荷劑量。",
+    "tip": "輸注硫酸鎂期間須定時評估深部肌腱反射 (DTR 消失為中毒前兆)、呼吸速率 (≥ 12/min) 與每小時尿量 (≥ 30 mL/hr)，備妥解毒劑 Calcium gluconate。",
+    "jciHighRisk": true,
+    "jciWarning": "JCI 官方禁用縮寫 (Do Not Use)：「MgSO4」（硫酸鎂）極易與「MSO4」（硫酸嗎啡）混淆誤讀！婦產科與急重症開立醫囑時必須完整書寫「Magnesium sulfate」。"
   },
   {
     "id": "abbr-vs",
@@ -1614,36 +1687,6 @@ export const ABBR_BANK = [
     "tip": "成人休克或大面積燒燙傷復甦目標尿量通常需維持 ≧ 0.5 mL/kg/hr；qh 與 q1h 意義相同，但臨床醫囑書寫 q1h 更能避免手寫模糊誤判。"
   },
   {
-    "id": "abbr-wk",
-    "abbr": "wk",
-    "full": "Week",
-    "zh": "週（星期）",
-    "category": "科室與時間頻率",
-    "example": "Take oral methotrexate once per wk for rheumatoid arthritis, never daily.",
-    "exampleZh": "類風濕性關節炎口服 methotrexate 為每週服用一次，切勿每日服用！",
-    "tip": "每週一次的高警訊藥物（如口服 methotrexate 或雙磷酸鹽類骨鬆藥）務必向病人反覆強調「一週僅吃哪一天」，誤作每日服用曾造成嚴重骨髓抑制致死案例。"
-  },
-  {
-    "id": "abbr-mo",
-    "abbr": "mo",
-    "full": "Month",
-    "zh": "月（個月）",
-    "category": "科室與時間頻率",
-    "example": "Schedule outpatient ultrasonography in 6 mo for routine hepatic nodule surveillance.",
-    "exampleZh": "安排於 6 個月後執行門診超音波檢查，定期追蹤肝臟結節。",
-    "tip": "嬰幼兒疫苗接種與發展評估高度依賴精確月齡 (mo)，早產兒評估生長發育時應換算「矯正年齡」至滿兩歲為止。"
-  },
-  {
-    "id": "abbr-yr",
-    "abbr": "yr",
-    "full": "Year",
-    "zh": "年（歲）",
-    "category": "科室與時間頻率",
-    "example": "Administer pneumococcal conjugate vaccination to adults aged 65 yr and older.",
-    "exampleZh": "為年滿 65 歲以上長者施打肺炎鏈球菌結合型疫苗。",
-    "tip": "病歷年齡記載滿兩歲以上通常以歲 (yr / y/o) 表示，兩歲以下嬰幼兒則建議標註月齡或日齡以利精確判讀生命徵象正常值。"
-  },
-  {
     "id": "abbr-min",
     "abbr": "min",
     "full": "Minute",
@@ -1652,26 +1695,6 @@ export const ABBR_BANK = [
     "example": "Stay at the bedside during the initial 15 min of every packed cell transfusion.",
     "exampleZh": "每次輸注紅血球濃厚液的最初 15 分鐘內，護理人員應留守床邊密切觀察。",
     "tip": "嚴重急性溶血性或過敏性輸血反應最常在輸血開始後前 15 分鐘內發生，前 15 min 應維持慢速滴注（約 1–2 mL/min），確認無不適後再調回醫囑流速。"
-  },
-  {
-    "id": "abbr-am",
-    "abbr": "AM",
-    "full": "Ante Meridiem (Before Noon / Morning)",
-    "zh": "上午（午夜 00:00 至正午 12:00 前）",
-    "category": "科室與時間頻率",
-    "example": "Schedule oral furosemide in the AM so diuresis does not disrupt nighttime sleep.",
-    "exampleZh": "將口服利尿劑 furosemide 安排於上午服用，避免利尿作用干擾夜間睡眠並減少夜尿跌倒。",
-    "tip": "醫院護理紀錄與電子醫囑建議全面採用 24 小時制（如 08:00、20:00），可有效避免 12:00 AM/PM 交界時刻的給藥與採檢混淆。"
-  },
-  {
-    "id": "abbr-pm",
-    "abbr": "PM",
-    "full": "Post Meridiem (After Noon / Afternoon & Evening)",
-    "zh": "下午／晚間（正午 12:00 至午夜 24:00 前）",
-    "category": "科室與時間頻率",
-    "example": "Give short-half-life simvastatin in the PM when hepatic cholesterol synthesis peaks.",
-    "exampleZh": "於晚間肝臟膽固醇合成高峰時段給予短效型 simvastatin。",
-    "tip": "部分具嗜睡副作用的抗組織胺或短效降膽固醇藥物適合安排於晚間 (PM / HS) 服用，有助提升療效並降低日間跌倒風險。"
   },
   {
     "id": "abbr-pre-op",
@@ -1701,63 +1724,126 @@ export const ABBR_BANK = [
     "category": "科室與時間頻率",
     "example": "Plan to D/C Foley catheter this morning and monitor spontaneous voiding.",
     "exampleZh": "預計今晨拔除（停止使用）留置導尿管並監測自解小便情形。",
-    "tip": "D/C 同時可指「辦理出院 (Discharge)」或「停止藥物／管路 (Discontinue)」，交班與核對醫囑時務必依上下文確認（TJC 建議儘量拼寫全字以防誤解）。"
+    "tip": "D/C 同時可指「辦理出院 (Discharge)」或「停止藥物／管路 (Discontinue)」，交班與核對醫囑時務必依上下文確認（TJC 建議儘量拼寫全字以防誤解）。",
+    "jciHighRisk": true,
+    "jciWarning": "ISMP／JCI 高風險雙重語意縮寫：「D/C」同時可代表 Discharge（出院）與 Discontinue（停藥），例如「D/C meds: Digoxin」曾被誤解為停用毛地黃！建議完整拼寫。"
   }
 ];
 
-export const ABBR_CATEGORIES = ["全部","給藥與醫囑","評估與症狀","病歷與診斷","檢驗與影像","科室與時間頻率","未掌握"];
+export const ABBR_CATEGORIES = ["全部","JCI 高風險","給藥與醫囑","評估與症狀","病歷與診斷","檢驗與影像","科室與時間頻率","未掌握"];
 
 export const ROLEPLAY_SCENARIOS = [
   {
     "id": "rp-triage",
-    "title": "門診／急診檢傷",
-    "tag": "急重症",
+    "title": "急診胸痛檢傷與緊急處置",
+    "tag": "急重症 · 4 回合",
     "patient": "Mr. David Miller (52M)",
     "turns": [
       {
         "ptEn": "Excuse me, nurse... I've had tight pressure in my chest and shortness of breath since climbing the stairs 20 minutes ago.",
-        "ptZh": "不好意思護理師，我20分鐘前爬樓梯後胸口一直有壓迫感，而且有點喘。",
+        "ptZh": "不好意思護理師，我 20 分鐘前爬樓梯後胸口一直有壓迫感，而且有點喘。",
         "options": [
           {
             "text": "Please wait in the lobby and fill out the registration form first.",
             "acc": 30,
             "emp": 25,
             "good": false,
-            "fb": "⚠️ 危險！胸悶合併呼吸困難屬高風險檢傷，不可讓病人在候診區等待。"
+            "fb": "⚠️ 危險！胸悶合併呼吸困難 (SOB) 屬急診高風險檢傷，不可讓病人在候診區等待。"
           },
           {
-            "text": "You probably have pericarditis or angina. Sit down for STAT dyspnea check.",
-            "acc": 70,
-            "emp": 40,
+            "text": "You probably have an acute myocardial infarction. Sit down for a STAT check.",
+            "acc": 65,
+            "emp": 35,
             "good": false,
-            "fb": "🩺 對焦慮病人直接拋出艱澀診斷術語會增加恐慌，且護理師不宜直接下診斷。"
+            "fb": "🩺 對焦慮病人直接拋出心肌梗塞診斷會加劇恐慌與交感神經興奮，且護理師不宜未檢查先下診斷。"
           },
           {
-            "text": "I'm sorry you're feeling this discomfort. Let's get you seated right away so I can check your oxygen, blood pressure, and do an ECG immediately.",
+            "text": "I'm sorry you're having chest tightness. Let's get you into a wheelchair right away so I can check your vital signs and run a 12-lead ECG within 10 minutes.",
             "acc": 98,
             "emp": 96,
             "good": true,
-            "fb": "🌟 滿分應對！先同理安撫，立即安置休息並用淺白英文說明即將監測血氧、血壓與心電圖。"
+            "fb": "🌟 滿分應對！先同理安撫，立即以輪椅安置避免耗氧，並啟動胸痛 10 分鐘內完成 12 導程心電圖 (ECG) 標準流程。"
           }
         ]
       },
       {
-        "ptEn": "Thank you. The tightness is 7 out of 10, radiating to my left shoulder.",
-        "ptZh": "謝謝你。緊繃感大約 7 分，有點放射到左肩膀。",
+        "ptEn": "Thank you. The pressure is about 7 out of 10, and it's spreading to my left shoulder and jaw. I'm sweating a lot.",
+        "ptZh": "謝謝你。壓迫感大約 7 分，而且擴散到左肩跟下巴，我一直在冒冷汗。",
         "options": [
           {
-            "text": "Got it. Please don't eat or drink anything right now just in case, and I'm notifying the emergency doctor immediately.",
-            "acc": 96,
-            "emp": 94,
+            "text": "Got it. Please don't eat or drink anything right now just in case, and I'm notifying the emergency physician immediately while placing an oxygen sensor on your finger.",
+            "acc": 97,
+            "emp": 95,
             "good": true,
-            "fb": "🌟 精準安全！告知暫時禁食禁水 (NPO) 並立即通報醫師，兼顧臨床安全與安心感。"
+            "fb": "🌟 精準安全！典型心絞痛放射痛合併冒冷汗 (Diaphoresis)，立即維持禁食禁水 (NPO)、監測 SpO2 並通報急診醫師。"
           },
           {
-            "text": "Here is some water and a PRN painkiller to see if it helps.",
+            "text": "Here is a cup of warm water and an over-the-counter painkiller to help you relax.",
             "acc": 20,
             "emp": 55,
             "good": false,
-            "fb": "⚠️ 疑似心肌梗塞應維持 NPO，未經醫師評估不可隨意給水或口服止痛藥。"
+            "fb": "⚠️ 疑似急性冠心症病人可能隨時需緊急心導管檢查，應維持 NPO，不可隨意給水或自行給藥。"
+          },
+          {
+            "text": "Try taking deep breaths and walking around the room to loosen your shoulder muscles.",
+            "acc": 15,
+            "emp": 30,
+            "good": false,
+            "fb": "⚠️ 嚴重錯誤！下床活動會大幅增加心肌耗氧量，必須絕對臥床休息（半坐臥姿）。"
+          }
+        ]
+      },
+      {
+        "ptEn": "The doctor ordered a tablet under my tongue. How should I take it, and are there any side effects?",
+        "ptZh": "醫師剛開了一顆放舌頭下的藥。我要怎麼含？會有什麼副作用嗎？",
+        "options": [
+          {
+            "text": "Just swallow it with saliva quickly; there are no side effects to worry about.",
+            "acc": 25,
+            "emp": 40,
+            "good": false,
+            "fb": "⚠️ 舌下含錠 (SL Nitroglycerin) 吞服會因肝臟首渡效應失效，且可能引起低血壓與搏動性頭痛，必須事前衛教！"
+          },
+          {
+            "text": "Let me recheck your blood pressure first. Place this nitroglycerin tablet under your tongue and let it dissolve—don't chew or swallow it. A mild headache or tingling is normal, and keep the bedrails up in case you feel dizzy.",
+            "acc": 99,
+            "emp": 97,
+            "good": true,
+            "fb": "🌟 臨床專業滿分！給 NTG 前先確認血壓 (SBP ≥ 90 mmHg)，清楚指導舌下溶解不吞服，並預告頭痛副作用與防跌倒安全。"
+          },
+          {
+            "text": "Chew the tablet thoroughly so it absorbs faster into your bloodstream.",
+            "acc": 50,
+            "emp": 50,
+            "good": false,
+            "fb": "🩺 注意區分：Aspirin 負荷劑量才需嚼碎吞服；Nitroglycerin SL 應置於舌下自然溶解吸收，不可嚼碎吞服。"
+          }
+        ]
+      },
+      {
+        "ptEn": "My chest feels slightly better now, down to a 3 out of 10, though I have a slight headache. What happens next?",
+        "ptZh": "胸口現在稍微好一點了，降到大約 3 分，不過頭有一點痛。接下來要做什麼？",
+        "options": [
+          {
+            "text": "Since your pain improved, you can go home now and follow up next week.",
+            "acc": 15,
+            "emp": 30,
+            "good": false,
+            "fb": "⚠️ 危險！胸痛緩解不代表已排除心肌梗塞，仍須抽血追蹤 Troponin 趨勢與心電圖變化。"
+          },
+          {
+            "text": "I'm glad the tightness eased! That mild headache means the medication is dilating your blood vessels. Next, I'll draw blood to check your cardiac enzymes and stay close while cardiology reviews your ECG.",
+            "acc": 98,
+            "emp": 98,
+            "good": true,
+            "fb": "🌟 完美收尾！正向回應疼痛改善、解除病人對頭痛的疑慮，並清楚預告抽血檢驗心肌酵素 (Troponin) 與心臟科會診流程。"
+          },
+          {
+            "text": "We need to draw STAT Troponin and CBC for R/O STEMI, so hold your arm still.",
+            "acc": 72,
+            "emp": 42,
+            "good": false,
+            "fb": "🩺 雖然處置正確，但對一般病人堆砌過多專業縮寫 (STAT / R/O / STEMI) 且語氣生硬，建議轉譯為淺白易懂的說明。"
           }
         ]
       }
@@ -1765,8 +1851,8 @@ export const ROLEPLAY_SCENARIOS = [
   },
   {
     "id": "rp-meds",
-    "title": "給藥核對安全",
-    "tag": "內外科",
+    "title": "靜脈給藥三讀五對與安全衛教",
+    "tag": "內外科 · 4 回合",
     "patient": "Ms. Sarah Jenkins (34F)",
     "turns": [
       {
@@ -1774,38 +1860,106 @@ export const ROLEPLAY_SCENARIOS = [
         "ptZh": "嗨護理師，你準備打進點滴的是什麼藥？會讓我頭暈嗎？",
         "options": [
           {
-            "text": "It's just your PRN analgesic from the doctor. Don't worry.",
-            "acc": 45,
-            "emp": 35,
+            "text": "It's just your PRN analgesic from the doctor. Don't worry about it.",
+            "acc": 40,
+            "emp": 30,
             "good": false,
-            "fb": "⚠️ 未執行病人辨識與用藥知情衛教，敷衍回應會降低護病信任。"
+            "fb": "⚠️ 未執行病人雙重辨識與用藥知情衛教，敷衍回應會降低護病信任與用藥安全。"
           },
           {
-            "text": "Before I give this, could you confirm your full name, date of birth, and any allergies? This is Ketorolac for post-op pain—mild dizziness can occasionally happen, so please call me before getting up.",
-            "acc": 98,
+            "text": "Before I give this, could you tell me your full name and date of birth while I check your wristband? This is Ketorolac for your surgical pain—mild drowsiness or dizziness can happen, so please use the call bell before getting up.",
+            "acc": 99,
             "emp": 96,
             "good": true,
-            "fb": "🌟 完美示範三讀五對與跌倒預防衛教，清楚解釋藥名、用途與副作用！"
+            "fb": "🌟 完美示範雙重身分識別（口頭詢問姓名生日＋核對手圈）、藥名用途說明與預防跌倒衛教！"
+          },
+          {
+            "text": "Are you Ms. Sarah Jenkins? Here is your pain shot, let me connect it now.",
+            "acc": 55,
+            "emp": 50,
+            "good": false,
+            "fb": "⚠️ 病人辨識應採「開放式提問」（請病人自己說出姓名與出生年月日），避免病人因昏沉而隨口點頭答是。"
           }
         ]
       },
       {
-        "ptEn": "Sure, I'm Sarah Jenkins, May 14th, 1992, and I have no drug allergies. Thanks for explaining!",
-        "ptZh": "好的，我是 Sarah Jenkins，1992年5月14日生，沒有藥物過敏。謝謝你詳細解釋！",
+        "ptEn": "Sure, I'm Sarah Jenkins, May 14th, 1992. Wait—is Ketorolac related to Ibuprofen? I got hives from Ibuprofen last year!",
+        "ptZh": "好的，我是 Sarah Jenkins，1992 年 5 月 14 日生。等等——Ketorolac 跟 Ibuprofen 是同一類嗎？我去年吃 Ibuprofen 起蕁麻疹！",
         "options": [
           {
-            "text": "Thank you for confirming, Sarah. I'll infuse this slowly and come back in 30 minutes to reassess your pain level.",
-            "acc": 97,
-            "emp": 95,
-            "good": true,
-            "fb": "🌟 完整閉環護理！確認身分後慢速給藥，並承諾 30 分鐘後追蹤疼痛緩解情形。"
+            "text": "Ketorolac is given through the IV, not by mouth, so you won't get hives from it.",
+            "acc": 10,
+            "emp": 30,
+            "good": false,
+            "fb": "🚨 致命給藥錯誤！Ketorolac 與 Ibuprofen 同屬 NSAIDs 具交叉過敏風險，靜脈注射過敏原更可能引發過敏性休克 (Anaphylaxis)！"
           },
           {
-            "text": "Great, I'll push it in fast now so it works quicker.",
-            "acc": 30,
+            "text": "Thank goodness you told me, Sarah! Yes, Ketorolac is in the same NSAID family as Ibuprofen, so I am holding this dose right now to keep you safe. I'll update your allergy record and contact your doctor for an alternative pain reliever.",
+            "acc": 100,
+            "emp": 98,
+            "good": true,
+            "fb": "🌟 攔截重大給藥異常！肯定病人的主動提醒、立即停藥 (Hold medication)、更新過敏史並聯繫醫師改開非 NSAID 止痛藥。"
+          },
+          {
+            "text": "Your chart says NKDA, why didn't you tell the admitting nurse yesterday?",
+            "acc": 35,
+            "emp": 15,
+            "good": false,
+            "fb": "⚠️ 指責病人會破壞醫病關係！給藥前口頭再次確認過敏史本來就是最後一道安全防線。"
+          }
+        ]
+      },
+      {
+        "ptEn": "Phew, thank you for catching that! My incision pain is still around 6 out of 10, and my IV hand feels slightly cool and tight.",
+        "ptZh": "呼，謝謝你發現這件事！不過我的傷口還是有 6 分痛，而且打點滴這隻手覺得涼涼緊緊的。",
+        "options": [
+          {
+            "text": "Let me inspect your IV site right away—coolness and tightness can be early signs of fluid leaking outside the vein. If it's infiltrated, I'll restart a fresh IV in your other arm while the doctor orders Acetaminophen for your pain.",
+            "acc": 98,
+            "emp": 97,
+            "good": true,
+            "fb": "🌟 敏銳評估靜脈輸液併發症！局部冰冷、腫脹緊繃為靜脈外滲 (Infiltration) 典型徵象，須立即停注評估並重設管路。"
+          },
+          {
+            "text": "Cold IV fluid always feels like that; I'll turn up the infusion pump rate to finish the bag faster.",
+            "acc": 15,
+            "emp": 25,
+            "good": false,
+            "fb": "⚠️ 若已發生外滲 (Infiltration) 還調快流速，會造成嚴重組織水腫甚至腔室症候群！"
+          },
+          {
+            "text": "Let me put a hot pack directly on the IV needle and flush it hard with saline.",
+            "acc": 25,
             "emp": 45,
             "good": false,
-            "fb": "⚠️ 靜脈止痛藥推注過快易引起暈眩、靜脈刺激或血壓波動，應依醫囑速率緩慢給予。"
+            "fb": "⚠️ 未確認回血與外滲狀況前不可強力沖管，懷疑外滲應先停止輸注並拔除更換部位。"
+          }
+        ]
+      },
+      {
+        "ptEn": "The new IV feels much more comfortable, and the Acetaminophen infusion is done. When will you check on me again?",
+        "ptZh": "新打的點滴舒服多了，乙醯胺酚點滴也滴完了。你什麼時候會再來看看我？",
+        "options": [
+          {
+            "text": "Call me if it still hurts tonight; otherwise I'll see you tomorrow morning.",
+            "acc": 45,
+            "emp": 40,
+            "good": false,
+            "fb": "🩺 給予止痛藥後必須主動進行疼痛再評估 (Reassessment)，不可被動等病人按鈴。"
+          },
+          {
+            "text": "I've updated your Ibuprofen/NSAID allergy wristband in red! I'll come back in 30 minutes to reassess your pain score from 6/10 and check your new IV site. Please rest comfortably!",
+            "acc": 99,
+            "emp": 98,
+            "good": true,
+            "fb": "🌟 閉環護理典範！完成紅色過敏手圈標示，並明確承諾靜脈止痛後 30 分鐘回訪複評疼痛指數與新管路狀況。"
+          },
+          {
+            "text": "I will document your NRS reassessment in the MAR in 4 hours.",
+            "acc": 55,
+            "emp": 45,
+            "good": false,
+            "fb": "🩺 靜脈給予止痛藥後應於 15～30 分鐘內複評效果（口服約 30～60 分鐘），4 小時太久且不宜對病人使用縮寫術語。"
           }
         ]
       }
@@ -1813,49 +1967,480 @@ export const ROLEPLAY_SCENARIOS = [
   },
   {
     "id": "rp-preop",
-    "title": "術前禁食衛教",
-    "tag": "外科",
+    "title": "術前禁食、用藥與呼吸訓練衛教",
+    "tag": "外科 · 4 回合",
     "patient": "Mr. Thomas Brown (45M)",
     "turns": [
       {
-        "ptEn": "My laparoscopy is at 8 AM tomorrow. Can I still have a cup of black coffee in the morning?",
-        "ptZh": "我的腹腔鏡手術在明早八點，早上進開刀房前可以喝黑咖啡嗎？",
+        "ptEn": "My laparoscopic cholecystectomy is at 8 AM tomorrow. Can I still have a cup of black coffee in the morning?",
+        "ptZh": "我的腹腔鏡膽囊切除術在明早八點，早上進開刀房前可以喝黑咖啡嗎？",
         "options": [
           {
-            "text": "No, you are NPO after midnight or we will cancel your surgery.",
-            "acc": 65,
+            "text": "No, you are NPO after midnight or the surgeon will cancel your operation.",
+            "acc": 60,
             "emp": 35,
             "good": false,
-            "fb": "⚠️ 語氣過於強硬且未說明病理原因，容易造成病人焦慮與抗拒。"
+            "fb": "⚠️ 語氣過於強硬威脅且未解釋臨床原因，容易引發病人不滿或偷偷飲水。"
           },
           {
-            "text": "To keep your lungs completely safe during anesthesia and prevent stomach fluid reflux, you'll need nothing to eat or drink after midnight—including coffee and water. You may rinse your mouth if it feels dry!",
-            "acc": 98,
+            "text": "To keep your lungs safe during general anesthesia and prevent stomach contents from entering your airway, you'll need nothing by mouth after midnight—including coffee, water, and gum. You may rinse your mouth and spit it out if you feel dry!",
+            "acc": 99,
             "emp": 97,
             "good": true,
-            "fb": "🌟 具說服力與高度同理心！解釋預防吸入性肺炎的理由並提供漱口替代方案。"
+            "fb": "🌟 具說服力與同理心！清楚說明預防吸入性肺炎 (Aspiration pneumonia) 的機轉，連口香糖也一併提醒，並提供漱口吐掉的舒適替代方案。"
+          },
+          {
+            "text": "Black coffee has no milk, so half a cup at 7 AM is totally fine.",
+            "acc": 15,
+            "emp": 60,
+            "good": false,
+            "fb": "🚨 危險！8 點手術於 7 點飲用咖啡違反麻醉禁食指引（清流質通常至少須術前 2 小時以上且須依院內 NPO 醫囑執行），將導致手術延後或吸入風險！"
           }
         ]
       },
       {
-        "ptEn": "That makes sense! What about my daily blood pressure pill in the morning?",
-        "ptZh": "原來如此！那我每天早上固定吃的降血壓藥呢？",
+        "ptEn": "That makes sense! What about my morning blood pressure pill and my diabetes pill (Metformin)?",
+        "ptZh": "原來如此！那我每天早上固定吃的降血壓藥跟糖尿病藥（Metformin）呢？",
         "options": [
           {
-            "text": "Let me double-check your anesthesiologist's order right now—usually blood pressure pills can be taken with just a tiny sip of water, and I'll confirm with you shortly.",
-            "acc": 98,
-            "emp": 95,
+            "text": "Let me check the anesthesiologist's pre-op orders with you: your blood pressure pill is ordered to be taken at 6 AM with just a tiny sip of water, while your Metformin must be held tomorrow morning to prevent low blood sugar and lactic acidosis while fasting.",
+            "acc": 99,
+            "emp": 96,
             "good": true,
-            "fb": "🌟 專業且嚴謹！不自行武斷決定，主動核對麻醉科醫囑並清楚告知可能作法。"
+            "fb": "🌟 極為精準的臨床術前用藥指導！降血壓藥依醫囑配一小口水服用，口服降血糖藥 Metformin 禁食手術當天暫停並監測血糖。"
           },
           {
-            "text": "Just skip all your pills until after the surgery.",
-            "acc": 40,
-            "emp": 50,
+            "text": "Take all your usual morning pills including Metformin on an empty stomach.",
+            "acc": 15,
+            "emp": 45,
             "good": false,
-            "fb": "⚠️ 任意停用降血壓藥可能導致術中血壓劇烈飆升，必須依醫師／麻醉師醫囑確認。"
+            "fb": "🚨 危險！NPO 禁食狀態下服用口服降血糖藥易導致低血糖，且手術／顯影劑前後使用 Metformin 有乳酸中毒風險！"
+          },
+          {
+            "text": "Just skip every single pill until next week.",
+            "acc": 35,
+            "emp": 45,
+            "good": false,
+            "fb": "⚠️ 擅自停用特定降血壓藥（如 Beta-blocker）可能引起術中反彈性高血壓或心搏過速，務必依麻醉科術前醫囑逐項核對。"
           }
         ]
+      },
+      {
+        "ptEn": "Got it! What is this plastic breathing device on my bedside table for?",
+        "ptZh": "了解了！那我床頭櫃上這個塑膠呼吸訓練器（誘發性肺量計）是做什麼用的？",
+        "options": [
+          {
+            "text": "Blow into the mouthpiece as fast and hard as you can like blowing up a balloon.",
+            "acc": 20,
+            "emp": 50,
+            "good": false,
+            "fb": "⚠️ 完全相反！誘發性肺量計 (Incentive Spirometer) 是訓練「緩慢深吸氣」而非用力吹氣！"
+          },
+          {
+            "text": "This is an incentive spirometer to prevent lung collapse and pneumonia after abdominal surgery! Seal your lips around the mouthpiece, inhale slowly and deeply to raise the piston, hold your breath for 3 to 5 seconds, then exhale gently. Let's practice now!",
+            "acc": 100,
+            "emp": 97,
+            "good": true,
+            "fb": "🌟 標準呼吸照護衛教！上腹部腹腔鏡術後常因橫膈刺激不敢深呼吸導致肺塌陷 (Atelectasis)，術前先教會「慢吸氣、憋氣 3～5 秒」效果最佳！"
+          },
+          {
+            "text": "Don't touch that yet; we only explain it if you develop pneumonia after surgery.",
+            "acc": 25,
+            "emp": 30,
+            "good": false,
+            "fb": "⚠️ 術後病人因麻藥未退與傷口痛往往難以學習新技巧，術前預先示範與回示教才是標準護理常規！"
+          }
+        ]
+      },
+      {
+        "ptEn": "Nice, I raised it to the marker! One last thing—can I wear my wedding ring and contact lenses into the operating room?",
+        "ptZh": "太好了，我吸到標記線了！最後請問一下——明天進手術室可以戴婚戒跟隱形眼鏡嗎？",
+        "options": [
+          {
+            "text": "Contact lenses and metal rings are fine as long as we cover them with tape.",
+            "acc": 20,
+            "emp": 55,
+            "good": false,
+            "fb": "⚠️ 全身麻醉時角膜乾燥反射消失，戴隱形眼鏡易造成角膜刮傷潰瘍；金屬戒指在電燒使用時有局部灼傷或手指腫脹卡死風險！"
+          },
+          {
+            "text": "Great job on your breathing practice! For your safety in the OR, both contact lenses and metal jewelry—including your wedding ring—need to be removed before transport to prevent corneal injury and electrocautery burns. Would you like your spouse to hold onto them?",
+            "acc": 99,
+            "emp": 98,
+            "good": true,
+            "fb": "🌟 溫暖又專業！先稱讚呼吸練習表現，清楚說明摘除隱形眼鏡（防角膜受損）與金屬飾品（防電燒灼傷／水腫壓迫）的安全原因，並協助貴重物品交由家屬保管。"
+          },
+          {
+            "text": "Hospital policy says strip off everything metal right now, no questions asked.",
+            "acc": 65,
+            "emp": 25,
+            "good": false,
+            "fb": "🩺 命令式語氣缺乏尊重，說明電燒與眼部保護原理能讓病人安心配合手術安全查核 (Pre-op checklist)。"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "rp-peds",
+    "title": "兒科細支氣管炎呼吸評估與家屬衛教",
+    "tag": "兒科 · 4 回合",
+    "patient": "Leo Chen (8-month-old infant, Mother at bedside)",
+    "turns": [
+      {
+        "ptEn": "Nurse, Leo is breathing so fast and his nostrils are flaring! Why is the skin between his ribs pulling inward?",
+        "ptZh": "護理師，Leo 呼吸好快而且鼻翼一直在扇動！為什麼他肋骨中間的皮膚會往內凹陷？",
+        "options": [
+          {
+            "text": "Babies naturally breathe fast when crying; just lay him flat on his back and cover him with a thick blanket.",
+            "acc": 15,
+            "emp": 35,
+            "good": false,
+            "fb": "🚨 危險！鼻翼扇動 (Nasal flaring) 與肋間凹陷 (Intercostal retractions) 為嬰幼兒呼吸窘迫警訊，平躺與厚被束縛會壓迫橫膈膜惡化缺氧！"
+          },
+          {
+            "text": "I can see how worried you are, Mom—let me assess him right away. Nasal flaring and rib retractions mean Leo is working extra hard to breathe through congested airways. Let's elevate the head of his crib slightly and check his oxygen saturation and lung sounds now.",
+            "acc": 99,
+            "emp": 98,
+            "good": true,
+            "fb": "🌟 兒科專業與家庭中心照護滿分！先安撫母親焦慮，用淺白英文解釋呼吸費力徵象 (Work of breathing)，立即抬高床頭並監測 SpO2 與呼吸音。"
+          },
+          {
+            "text": "He has severe tachypnea and subcostal retractions, we might need PICU intubation.",
+            "acc": 55,
+            "emp": 20,
+            "good": false,
+            "fb": "⚠️ 未完成初步評估與給氧處置前就提到加護病房插管，會讓家屬極度崩潰恐慌！"
+          }
+        ]
+      },
+      {
+        "ptEn": "His oxygen is 91% and his nose is completely blocked with thick mucus, so he keeps pulling away from his bottle!",
+        "ptZh": "他的血氧是 91%，而且鼻子完全被濃鼻涕塞住，所以一直推開奶瓶不肯喝奶！",
+        "options": [
+          {
+            "text": "Infants are obligate nose breathers, so a blocked nose makes feeding exhausting! I'll start gentle humidified oxygen to keep his SpO2 at 94% or above, and suction his nose with saline drops right before smaller, more frequent feeds.",
+            "acc": 100,
+            "emp": 97,
+            "good": true,
+            "fb": "🌟 兒科護理核心考點！小嬰兒主要靠鼻腔呼吸，餵奶前先以生理食鹽水滴鼻並輕柔抽吸鼻涕、搭配少量多餐與潮濕氧氣，可大幅改善進食與血氧！"
+          },
+          {
+            "text": "Force him to finish the whole 180 mL bottle at once so he doesn't get dehydrated.",
+            "acc": 15,
+            "emp": 25,
+            "good": false,
+            "fb": "⚠️ 呼吸喘促 (RR > 60/min) 時強迫大量餵食極易引發嗆咳與吸入性肺炎 (Aspiration)！"
+          },
+          {
+            "text": "Let's give him adult over-the-counter cough syrup to dry up the mucus.",
+            "acc": 10,
+            "emp": 35,
+            "good": false,
+            "fb": "🚨 兒科禁忌！2 歲以下嬰幼兒嚴禁自行使用成人綜合感冒／鎮咳藥水，有呼吸抑制風險！"
+          }
+        ]
+      },
+      {
+        "ptEn": "Suctioning his nose helped so much! Should we ask the doctor for strong IV antibiotics to cure this RSV bronchiolitis faster?",
+        "ptZh": "抽完鼻涕順暢多了！我們是不是該請醫師開強效靜脈抗生素，讓這個 RSV 細支氣管炎快點好？",
+        "options": [
+          {
+            "text": "Good idea, I'll ask the pediatrician to start broad-spectrum IV antibiotics right away.",
+            "acc": 20,
+            "emp": 60,
+            "good": false,
+            "fb": "⚠️ RSV（呼吸道融合病毒）屬於病毒感染，無繼發性細菌感染時使用抗生素無效且會造成抗藥性與腹瀉副作用。"
+          },
+          {
+            "text": "That's a very common question! Since RSV is a virus rather than bacteria, antibiotics won't treat it unless a secondary bacterial infection develops. Supportive care—like oxygen, nasal suctioning, and IV hydration—is the safest and most effective way to help Leo recover.",
+            "acc": 99,
+            "emp": 97,
+            "good": true,
+            "fb": "🌟 溫和且精準的抗生素衛教！不否定家屬提問，清楚區分病毒與細菌感染差異，並說明支持性療法（氧氣、抽痰、輸液）的重要性。"
+          },
+          {
+            "text": "Antibiotics don't work on viruses, everybody knows that.",
+            "acc": 65,
+            "emp": 15,
+            "good": false,
+            "fb": "⚠️ 態度輕視會傷害家屬信任感，兒科衛教應保持耐心與尊重。"
+          }
+        ]
+      },
+      {
+        "ptEn": "Thank you for explaining so patiently! How can I help track if Leo is getting enough fluids today?",
+        "ptZh": "謝謝你這麼有耐心地解釋！今天我可以怎麼幫忙觀察 Leo 的水分夠不夠呢？",
+        "options": [
+          {
+            "text": "You're a wonderful partner in Leo's care! Please save every wet diaper on the scale area so we can weigh his urine output accurately, and let me know right away if he goes more than 6 hours without a wet diaper, cries without tears, or seems unusually sleepy.",
+            "acc": 100,
+            "emp": 99,
+            "good": true,
+            "fb": "🌟 完美賦能家屬參與照護！清楚指導「秤重尿布計算 I&O (1g ≈ 1mL)」以及嬰幼兒脫水紅旗警訊（無尿、哭泣無淚、嗜睡／前囟門凹陷）。"
+          },
+          {
+            "text": "Just throw all diapers in the trash bin; nurses don't need to count baby diapers.",
+            "acc": 10,
+            "emp": 30,
+            "good": false,
+            "fb": "⚠️ 嚴重錯誤！嬰幼兒住院脫水評估最關鍵的客觀指標即為尿布秤重計算每公斤每小時尿量 (目標 ≥ 1–2 mL/kg/hr)！"
+          },
+          {
+            "text": "Give him plain water bottles all day instead of milk or formula.",
+            "acc": 15,
+            "emp": 40,
+            "good": false,
+            "fb": "🚨 危險！嬰兒給予大量純白開水取代奶水或電解質液，可能導致低血鈉症 (Hyponatremia / 水中毒) 引發抽搐！"
+          }
+        ]
+      }
+    ]
+  }
+];
+
+export const EHR_CASES = [
+  {
+    "id": "ehr-im",
+    "dept": "內科",
+    "badgeColor": "bg-teal-50 text-teal-700 border-teal-200",
+    "title": "急性失代償性心衰竭合併慢性阻塞性肺病",
+    "subtitle": "Acute Decompensated CHF & COPD Exacerbation — Admission Note & Orders",
+    "patientInfo": "Pt: Mr. Arthur Lin, 74M · Ward 7A-12 · Allergies: NKDA",
+    "sections": [
+      {
+        "heading": "Nursing Admission Note (入院護理評估紀錄)",
+        "en": "74 y/o male with PMH of CHF, COPD, HTN, and Type 2 DM admitted via ER for progressive SOB, DOE, and orthopnea x 3 days. Pt is A&O x 3, c/o bilateral lower extremity pitting edema (3+) and JVD noted at 45 degrees. Initial VS: T 36.8°C, HR 108 bpm, BP 158/94 mmHg, RR 26/min, SpO2 89% on room air.",
+        "zh": "74 歲男性過去病史有鬱血性心衰竭、慢性阻塞性肺病、高血壓及第二型糖尿病，因連續 3 天漸進性呼吸急促、活動性喘促及端坐呼吸由急診入院。病人意識清楚（人時地定向感正常），主訴雙下肢凹陷性水腫 (3+) 且半坐臥 45 度可見頸靜脈怒張。入院生命徵象：體溫 36.8°C、心率 108 次/分、血壓 158/94 mmHg、呼吸 26 次/分、室氧下血氧飽和度 89%。"
+      },
+      {
+        "heading": "Physician Orders & Plan (住院醫囑與照護計畫)",
+        "en": "1. Titrate O2 via Venturi mask to target SpO2 88–92% (COPD precaution).\n2. Furosemide 40 mg IVP STAT, then 20 mg IV BID; strict I&O q4h.\n3. Check STAT CXR, 12-lead ECG, BNP, CBC, and BMP (monitor K+ and Cr).\n4. Clarify handwritten home med list reading Digoxin 0.125 mg QD PO (avoid JCI forbidden abbreviation; document as daily); hold if apical HR < 60 bpm.",
+        "zh": "1. 使用 Venturi 面罩調整氧氣以維持目標血氧 88–92%（COPD 防二氧化碳滯留注意事項）。\n2. 立即靜脈推注利尿劑 Furosemide 40 mg，之後每 12 小時/每日兩次靜脈給予 20 mg；每 4 小時嚴格紀錄輸出入量。\n3. 立即執行胸部 X 光、12 導程心電圖、腦利鈉肽 (BNP)、全血球計數與基礎生化（密切追蹤血鉀與肌酸酐）。\n4. 釐清手寫居家用藥單上之 Digoxin 0.125 mg QD 口服（避免 JCI 禁用縮寫 QD，應改記為 daily）；若心尖脈低於 60 次/分則暫停給藥。"
+      }
+    ],
+    "questions": [
+      {
+        "id": "ehr-im-q1",
+        "prompt": "依據上述病歷，護理師在給予「Furosemide 40 mg IVP STAT」後，下列哪一項檢驗與身體評估最需優先密切監測？",
+        "options": [
+          "輸出入量 (I&O)、血壓變化與基礎生化 (BMP) 中的血鉀 (K+) 及肌酸酐 (Cr)",
+          "空腹血糖 (FBS) 與深部肌腱反射 (DTR)",
+          "凝血酶原時間 (PT / INR) 與糞便潛血反應",
+          "骨質密度檢查 (BMD) 與關節活動度 (ROM)"
+        ],
+        "ans": 0,
+        "errTitle": "內科病歷解密：Furosemide IVP 利尿劑監測重點",
+        "exp": "強效亨利氏環利尿劑 (Furosemide) 靜脈推注 (IVP) 會快速排鈉排水並流失鉀離子，須嚴格紀錄 I&O、防範低血壓及低血鉀誘發毛地黃 (Digoxin) 中毒！"
+      },
+      {
+        "id": "ehr-im-q2",
+        "prompt": "醫囑特別註明「target SpO2 88–92%」且不宜直接給予高濃度純氧的臨床原因為何？",
+        "options": [
+          "病人同時患有 COPD，過高濃度氧氣可能抑制低氧呼吸驅動並惡化二氧化碳滯留 (Hypercapnia)",
+          "高濃度氧氣會導致雙下肢水腫與頸靜脈怒張 (JVD) 加劇",
+          "病人有 NKDA 紀錄，對氧氣面罩材質過敏",
+          "為了讓心率 (HR) 維持在 100 bpm 以上"
+        ],
+        "ans": 0,
+        "errTitle": "內科病歷解密：COPD 目標血氧 SpO2 88–92%",
+        "exp": "慢性阻塞性肺病 (COPD) 病人常合併慢性二氧化碳滯留，過高給氧會破壞通氣灌流比 (V/Q mismatch) 與低氧驅動，故目標 SpO2 訂於 88–92%。"
+      },
+      {
+        "id": "ehr-im-q3",
+        "prompt": "病歷第 4 點提到居家藥單手寫「QD」屬於 JCI 禁用縮寫，主要誤讀風險為何？",
+        "options": [
+          "手寫 QD 極易與 QID（每日四次）或 QOD（隔日一次）混淆，若 Digoxin 誤給成每日四次將引發嚴重中毒",
+          "QD 代表禁食禁水，會導致病人無法口服藥物",
+          "QD 與靜脈推注 (IVP) 意思相同，會搞錯給藥途徑",
+          "QD 代表出院帶藥，會導致住院期間漏給藥"
+        ],
+        "ans": 0,
+        "errTitle": "JCI 高風險縮寫：QD 誤讀為 QID 風險",
+        "exp": "JCI 將 QD 列為官方禁用縮寫 (Do Not Use)，因手寫易誤看成 QID（每日四次），尤其治療指數狹窄的 Digoxin 一旦給成 4 倍劑量極易致命！"
+      }
+    ]
+  },
+  {
+    "id": "ehr-surg",
+    "dept": "外科",
+    "badgeColor": "bg-indigo-50 text-indigo-700 border-indigo-200",
+    "title": "急性膽石性膽囊炎腹腔鏡切除術前／術後紀錄",
+    "subtitle": "Laparoscopic Cholecystectomy Pre-op & POD#1 Progress Note",
+    "patientInfo": "Pt: Ms. Helen Wu, 48F · Ward 5B-03 · Dx: Acute Calculous Cholecystitis",
+    "sections": [
+      {
+        "heading": "Pre-Operative Orders (術前醫囑摘要)",
+        "en": "Pt c/o severe RUQ ABD pain (NRS 8/10) with N/V after fatty meal; ABD US confirmed gallstones with gallbladder wall thickening. Keep NPO after midnight for OR tomorrow AM. Start LR IV at 100 mL/hr. Give Cefazolin 2 g IVPB 30 min pre-op. Apply compression stockings for DVT prophylaxis.",
+        "zh": "病人主訴進食油膩餐點後出現劇烈右上腹痛（疼痛指數 8/10）合併噁心嘔吐；腹部超音波確認膽結石伴隨膽囊壁增厚。午夜後禁食禁水準備明早進手術室。靜脈輸注乳酸林格氏液每小時 100 mL。術前 30 分鐘靜脈點滴給予預防性抗生素 Cefazolin 2 g。穿戴彈性襪預防深部靜脈血栓。"
+      },
+      {
+        "heading": "POD#1 Nursing Progress Note (術後第一天護理紀錄)",
+        "en": "POD#1 S/P laparoscopic cholecystectomy, transferred from PACU yesterday in stable condition. VS WNL (T 37.1°C, BP 122/76 mmHg, HR 78 bpm, RR 16/min, SpO2 98%). Pt c/o mild right shoulder-tip pain (NRS 3/10) related to CO2 pneumoperitoneum. Four-quadrant BS active; passed flatus this morning. Advance to clear liquid diet PO as tolerated; Acetaminophen 500 mg PO QID PRN for pain. Encourage early ambulation and ROM. Plan to D/C IV line once PO intake adequate.",
+        "zh": "腹腔鏡膽囊切除術後第一天 (POD#1)，昨日由麻醉恢復室穩定轉回病房。生命徵象皆在正常範圍內。病人主訴輕微右肩尖痠痛 (NRS 3/10)，與術中二氧化碳氣腹刺激橫膈神經有關。四象限腸音活躍，今晨已排氣。依耐受度嘗試由口進食清流質飲食；疼痛時每 6 小時/每日四次視需要口服乙醯胺酚 500 mg。鼓勵及早下床走動與關節活動。待口服進食足夠後預計拔除（停止）靜脈留置針。"
+      }
+    ],
+    "questions": [
+      {
+        "id": "ehr-surg-q1",
+        "prompt": "術後第一天 (POD#1) 紀錄中「Four-quadrant BS active; passed flatus」支持執行下列哪一項醫囑？",
+        "options": [
+          "解除 NPO，依病人耐受度開始嘗試由口進食清流質飲食 (Clear liquid diet PO)",
+          "立即放置鼻胃管 (NG) 進行減壓引流",
+          "通報醫師緊急重返手術室 (OR) 探查",
+          "將病人改為絕對臥床禁止下床活動 (NWB)"
+        ],
+        "ans": 0,
+        "errTitle": "外科病歷解密：POD#1 腸音 (BS) 恢復與漸進式飲食",
+        "exp": "BS 在此處代表 Bowel Sounds（腸蠕動音），四象限腸音活躍且已排氣代表腸道蠕動恢復，可依醫囑由清流質飲食開始嘗試 PO 進食。"
+      },
+      {
+        "id": "ehr-surg-q2",
+        "prompt": "病歷最後一句「Plan to D/C IV line once PO intake adequate」中的縮寫「D/C」在此語境代表什麼意思？",
+        "options": [
+          "Discontinue（停止／移除靜脈輸液管路），且屬於 ISMP 提醒具雙重語意（亦指 Discharge 出院）的高風險縮寫",
+          "Direct Current（直流電擊去顫）",
+          "Differential Count（白血球分類計數）",
+          "Do Not Resuscitate（不施行心肺復甦術）"
+        ],
+        "ans": 0,
+        "errTitle": "外科病歷解密：D/C 雙重語意辨析 (Discontinue vs Discharge)",
+        "exp": "D/C IV line 指「移除／停止使用 (Discontinue) 靜脈管路」；因 D/C 亦可指「辦理出院 (Discharge)」，閱讀醫囑時須依受詞審慎判讀。"
+      },
+      {
+        "id": "ehr-surg-q3",
+        "prompt": "腹腔鏡術後病人主訴右肩尖疼痛 (Right shoulder-tip pain, NRS 3/10)，且 VS WNL，最優先的護理指導為何？",
+        "options": [
+          "說明此為術中殘留 CO2 氣腹刺激橫膈神經之常見轉移痛，鼓勵早期下床走動與深呼吸可加速氣體吸收",
+          "判斷為急性心肌梗塞，立即給予舌下硝化甘油 (SL NTG)",
+          "判斷為右肩關節脫臼，固定右上肢禁止執行 ROM",
+          "立即要求麻醉科開立 MSO4 大劑量靜脈推注"
+        ],
+        "ans": 0,
+        "errTitle": "外科病歷解密：腹腔鏡術後 CO2 氣腹右肩轉移痛照護",
+        "exp": "腹腔鏡手術灌注 CO2 氣體會刺激橫膈膜神經引起右肩轉移痛 (Phrenic nerve referred pain)，早期下床活動 (Early ambulation) 最能促進氣體吸收緩解疼痛！"
+      }
+    ]
+  },
+  {
+    "id": "ehr-er",
+    "dept": "急重症",
+    "badgeColor": "bg-rose-50 text-rose-700 border-rose-200",
+    "title": "急診急性廣泛前壁心肌梗塞緊急處置與高風險醫囑攔截",
+    "subtitle": "ED Triage, STAT STEMI Protocol & High-Alert Medication Clarification",
+    "patientInfo": "Pt: Mr. Victor Chen, 61M · Unit: ER Resuscitation Bay 2 · Hx: CAD, HTN",
+    "sections": [
+      {
+        "heading": "ED Triage & Primary Survey (急診檢傷與初級評估)",
+        "en": "61 y/o male arrived at ER with CC of crushing substernal CP (NRS 9/10) and diaphoresis for 45 min. LOC alert (GCS E4V5M6, A&O x 3). VS: BP 96/60 mmHg, HR 114 bpm, RR 24/min, SpO2 93% on room air. STAT 12-lead ECG performed within 6 min shows ST-segment elevation in V1–V4; R/O Anterior Wall MI vs PE.",
+        "zh": "61 歲男性因持續 45 分鐘胸骨後壓碎性胸痛 (NRS 9/10) 伴隨冒冷汗抵達急診。意識清醒 (GCS E4V5M6，人時地清楚)。生命徵象：血壓 96/60 mmHg、心率 114 次/分、呼吸 24 次/分、室氧血氧 93%。到院 6 分鐘內完成立即 12 導程心電圖顯示 V1–V4 導程 ST 段上升；評估前壁心肌梗塞並鑑別肺栓塞。"
+      },
+      {
+        "heading": "STAT Resuscitation Orders (急診急救醫囑與高風險核對)",
+        "en": "1. Keep NPO; establish two large-bore IV lines with NS at KVO rate.\n2. Draw STAT Troponin, CBC, BMP, PT, aPTT, and INR.\n3. Chew Aspirin 300 mg PO STAT (verified NKDA).\n4. Verbal order received during resuscitation: \"Give Heparin 4000 U IVP STAT and MSO4 2 mg IV PRN for refractory CP\" — RN performed read-back, spelled out \"4000 units\" and \"Morphine sulfate 2 mg\" in EHR per JCI safety protocol, and activated CCU Cath Lab team.",
+        "zh": "1. 維持禁食禁水；建立兩條大號靜脈留置針並以生理食鹽水維持靜脈暢通速率 (KVO)。\n2. 立即抽血檢驗心肌旋轉蛋白 (Troponin)、全血球計數、生化及凝血功能 (PT / aPTT / INR)。\n3. 確認無藥物過敏後，立即嚼碎口服阿斯匹靈 300 mg。\n4. 急救中口頭醫囑給予肝素 4000 單位靜脈推注及嗎啡 2 mg 緩解頑固胸痛——護理師依 JCI 安全規範執行覆誦確認 (Read-back)，於電子病歷完整拼寫「units」與「Morphine sulfate」，並啟動心臟加護／心導管團隊。"
+      }
+    ],
+    "questions": [
+      {
+        "id": "ehr-er-q1",
+        "prompt": "病歷中護理師拒絕在紀錄直接縮寫「4000 U」與「MSO4」，而改為完整拼寫的主要安全考量為何？",
+        "options": [
+          "「U」易誤看成數字「0」導致肝素 10 倍過量大出血，「MSO4」易與「MgSO4」（硫酸鎂）混淆，兩者皆為 JCI 官方禁用縮寫",
+          "電子病歷鍵盤無法輸入大寫英文字母 U 與數字 4",
+          "Heparin 與 Morphine 都只能經由肌肉注射 (IM) 給予",
+          "為了延後送往心導管室 (Cath Lab) 的時間"
+        ],
+        "ans": 0,
+        "errTitle": "急重症病歷解密：JCI 禁用縮寫 U 與 MSO4 高警訊防呆",
+        "exp": "抗凝血劑 Heparin 與鴉片類藥 Morphine 同屬高警訊藥物 (High-alert medications)，「4000U」一旦誤讀為「40000」單位將造成致命腦出血，故必須完整拼寫並執行口頭醫囑 Read-back！"
+      },
+      {
+        "id": "ehr-er-q2",
+        "prompt": "醫囑開立「establish two large-bore IV lines with NS at KVO rate」，其中「NS at KVO rate」的臨床目的為何？",
+        "options": [
+          "以極低流速輸注生理食鹽水「維持靜脈管路暢通 (Keep Vein Open)」，既確保緊急給藥通道又避免過量輸液加重急性心衰竭",
+          "在 10 分鐘內快速灌注 2,000 mL 葡萄糖水補充熱量",
+          "完全關閉點滴不滴注任一滴液體，讓血液在針頭內自然凝固",
+          "改由皮下注射 (SubQ) 補充鉀離子"
+        ],
+        "ans": 0,
+        "errTitle": "急重症病歷解密：KVO (Keep Vein Open) 臨床意義",
+        "exp": "KVO (Keep Vein Open，通常約 10–30 mL/hr) 能確保急救藥物與顯影劑隨時有暢通靜脈路徑可用，同時避免前壁心肌梗塞病人因大量輸液引發急性肺水腫。"
+      },
+      {
+        "id": "ehr-er-q3",
+        "prompt": "若該名病人目前 BP 進一步掉至 82/50 mmHg，護理師針對常規胸痛藥物「SL Nitroglycerin (舌下硝化甘油)」應採取何種行動？",
+        "options": [
+          "暫停給予 (Hold) SL Nitroglycerin 並立即回報醫師，因為收縮壓 < 90 mmHg 給藥會引發嚴重低血壓性休克",
+          "連續給予 3 顆 SL Nitroglycerin 幫助血壓回升",
+          "改為肌肉注射 (IM) 給予 Nitroglycerin",
+          "讓病人下床快走測試運動耐受度 (DOE)"
+        ],
+        "ans": 0,
+        "errTitle": "急重症病歷解密：低血壓 (SBP < 90 mmHg) 禁用 SL NTG",
+        "exp": "Nitroglycerin 為強效血管擴張劑，當收縮壓 (Systolic BP) 低於 90 mmHg 或疑似右心室梗塞時嚴禁給予，否則會導致致命性低血壓休克！"
+      }
+    ]
+  },
+  {
+    "id": "ehr-peds",
+    "dept": "兒科",
+    "badgeColor": "bg-amber-50 text-amber-800 border-amber-200",
+    "title": "嬰幼兒急性細支氣管炎合併呼吸窘迫與脫水照護紀錄",
+    "subtitle": "Pediatric Ward Nursing Note — Acute Bronchiolitis & Fluid Management",
+    "patientInfo": "Pt: Baby Mia Lin, 9-month-old F (Wt: 8.5 kg) · Pediatric IPD 3C · NKDA",
+    "sections": [
+      {
+        "heading": "Pediatric Shift Assessment (兒科病房交班評估)",
+        "en": "9-month-old female admitted from OPD with Dx of acute RSV bronchiolitis and moderate dehydration. Hx of poor PO intake and N/V x 2 days. VS: T 38.7°C, P 156 bpm, RR 58/min, SpO2 92% on room air. Physical exam reveals nasal flaring, intercostal retractions, and diffuse expiratory wheezing; anterior fontanelle slightly sunken, capillary refill 3 sec. Labs: CBC WNL, CXR shows hyperinflation without focal consolidation; venous ABG pH 7.36.",
+        "zh": "9 個月大女嬰因急性 RSV 細支氣管炎合併中度脫水由門診收治住院。過去兩天由口進食不佳且伴隨噁心嘔吐。生命徵象：體溫 38.7°C、脈搏 156 次/分、呼吸 58 次/分、室氧血氧 92%。身體評估見鼻翼扇動、肋間凹陷及雙側廣泛呼氣哮鳴音；前囟門微凹、微血管回充時間 3 秒。檢驗：全血球計數正常，胸部 X 光呈過度充氣無局部實質化；靜脈血氣 pH 7.36。"
+      },
+      {
+        "heading": "Pediatric Nursing Orders (兒科醫囑與照護處置)",
+        "en": "1. Humidified O2 via nasal cannula to keep SpO2 ≥ 94%; monitor VS and respiratory status q2h (escalate to PICU if apnea or severe SOB).\n2. Nasal saline drops with gentle suctioning AC and HS (prior to feeds and sleep).\n3. Maintain D5W 0.45% NS IV at 36 mL/hr; weigh all diapers for strict I&O q4h.\n4. Acetaminophen 120 mg PO / PR q6h PRN for T ≥ 38.5°C; salbutamol trial INH per MD evaluation.",
+        "zh": "1. 經鼻導管給予潮濕氧氣維持 SpO2 ≥ 94%；每 2 小時監測生命徵象與呼吸型態（若出現呼吸暫停或嚴重呼吸窘迫則轉入兒科加護病房 PICU）。\n2. 於餵奶前 (AC) 及睡前 (HS) 使用生理食鹽水滴鼻並輕柔抽吸鼻腔分泌物。\n3. 維持 5% 葡萄糖半張生理食鹽水靜脈輸注每小時 36 mL；所有尿布秤重以每 4 小時精算輸出入量。\n4. 體溫 ≥ 38.5°C 時每 6 小時視需要口服或肛門塞劑給予乙醯胺酚 120 mg；依醫師評估測試吸入性支氣管擴張劑。"
+      }
+    ],
+    "questions": [
+      {
+        "id": "ehr-peds-q1",
+        "prompt": "兒科醫囑開立「Nasal saline drops with gentle suctioning AC and HS」，特別選在「AC（餵食前）」執行鼻腔抽吸的臨床理由為何？",
+        "options": [
+          "嬰兒主要依賴鼻腔呼吸，餵奶前先清除鼻塞才能避免吸吮時缺氧嗆咳並提升 PO 進食量",
+          "餵飽奶後立刻深抽鼻涕最不容易引起嘔吐 (N/V)",
+          "AC 代表每小時抽吸一次，可刺激嬰兒哭泣增加肺活量",
+          "生理食鹽水滴鼻能直接退燒取代 Acetaminophen"
+        ],
+        "ans": 0,
+        "errTitle": "兒科病歷解密：餵奶前 (AC) 鼻腔抽吸防嗆咳與缺氧",
+        "exp": "嬰幼兒為鼻呼吸者 (Obligate nose breathers)，在餵食前 (AC) 先通暢鼻道能減少吸吮時的呼吸費力，而在剛餵飽後抽吸反而容易誘發嘔吐與吸入！"
+      },
+      {
+        "id": "ehr-peds-q2",
+        "prompt": "體重 8.5 kg 的女嬰醫囑要求「weigh all diapers for strict I&O q4h」，若過去 4 小時尿布淨重共增加 42 克（約 42 mL），其每公斤每小時尿量評估結果為何？",
+        "options": [
+          "約 1.24 mL/kg/hr，已達嬰幼兒最低安全尿量標準（≥ 1 mL/kg/hr），顯示靜脈輸液灌流逐步改善",
+          "屬於無尿 (Anuria)，必須立即安排血液透析 (HD)",
+          "代表嚴重多尿症 (Polyuria)，應立即停止所有 IV 點滴",
+          "尿布重量無法換算尿量，必須全面放置留置導尿管"
+        ],
+        "ans": 0,
+        "errTitle": "兒科病歷解密：嬰幼兒尿布秤重與安全尿量 (≥ 1 mL/kg/hr) 計算",
+        "exp": "尿布淨重增加 1 公克約等於 1 mL 尿量；42 mL ÷ 4 hr ÷ 8.5 kg ≈ 1.24 mL/kg/hr，符合嬰幼兒 ≥ 1–2 mL/kg/hr 的安全腎臟灌流指標！"
+      },
+      {
+        "id": "ehr-peds-q3",
+        "prompt": "醫囑第 4 點「Acetaminophen 120 mg PO / PR q6h PRN for T ≥ 38.5°C」中，何時適合改用「PR」途徑給藥？",
+        "options": [
+          "當女嬰持續嚴重嘔吐 (N/V) 無法耐受口服藥水，且無腹瀉或肛門黏膜受損時，可改由直腸塞劑 (Per Rectum) 給藥",
+          "PR 代表舌下含服，當嬰兒睡著時塞在舌頭下方",
+          "PR 代表靜脈快速推注，可直接把口服糖漿打入 IV 管路",
+          "只要家屬要求，每 1 小時都可以重複塞一次 PR 退燒藥"
+        ],
+        "ans": 0,
+        "errTitle": "兒科病歷解密：PR (Per Rectum 經直腸給藥) 適應症與注意事項",
+        "exp": "PR (Per Rectum) 為經直腸／肛門塞劑給藥，適用於嬰幼兒劇烈嘔吐無法口服 (PO) 時；但若有嚴重腹瀉或血小板低下／嗜中性球低下（防黏膜出血感染）則不宜使用 PR！"
       }
     ]
   }
