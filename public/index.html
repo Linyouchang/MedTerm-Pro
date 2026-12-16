@@ -99,6 +99,15 @@
         </span>
         <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">查詢</span>
       </button>
+
+      <button onclick="switchTab('teacher')" id="nav-desktop-teacher"
+        class="hidden w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition cursor-pointer">
+        <span class="flex items-center gap-3">
+          <i data-lucide="graduation-cap" class="w-4 h-4 shrink-0"></i>
+          <span>教師後台</span>
+        </span>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700">管理</span>
+      </button>
     </nav>
 
     <!-- Compact Daily Check-in Mini Card -->
@@ -147,6 +156,7 @@
           </button>
           <button onclick="switchTab('profile')" id="nav-tablet-profile" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">成就</button>
           <button onclick="switchTab('dictionary')" id="nav-tablet-dictionary" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">字典</button>
+          <button onclick="switchTab('teacher')" id="nav-tablet-teacher" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 transition cursor-pointer">教師</button>
         </nav>
 
         <!-- Desktop Left Context: Clinical Rank + XP Bar -->
@@ -167,6 +177,14 @@
 
         <!-- Right Status Pills (All Viewports, 375px Overflow-Safe) -->
         <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <!-- Teacher Mode Quick Pill -->
+          <button onclick="switchTab('teacher')" id="header-role-badge"
+            class="hidden items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold whitespace-nowrap transition cursor-pointer"
+            title="進入教師管理後台">
+            <span>👩‍🏫</span>
+            <span class="hidden sm:inline">教師後台</span>
+          </button>
+
           <!-- Mobile/Tablet Compact Level + XP Pill -->
           <button onclick="switchTab('profile')" class="lg:hidden flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-700 text-[11px] sm:text-xs font-bold whitespace-nowrap cursor-pointer">
             <span id="mobile-level-badge">Lv.1</span>
@@ -262,24 +280,29 @@
             </div>
           </div>
 
-          <!-- Quick Department & Term Selector Bar -->
-          <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div id="morpheme-dept-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
-            <div class="flex items-center gap-2 shrink-0">
-              <label for="morpheme-term-select" class="text-xs font-semibold text-slate-400">快速切換：</label>
-              <select id="morpheme-term-select" onchange="selectMorphemeWord(this.value)"
-                class="text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500">
-              </select>
+          <!-- Quick Level, Department & Term Selector Bar -->
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2.5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div id="morpheme-level-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+              <div class="flex items-center gap-2 shrink-0">
+                <label for="morpheme-term-select" class="text-xs font-semibold text-slate-400">快速切換：</label>
+                <select id="morpheme-term-select" onchange="selectMorphemeWord(this.value)"
+                  class="text-xs sm:text-sm font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500">
+                </select>
+              </div>
             </div>
+            <div id="morpheme-dept-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
           </div>
 
           <!-- Focused Morpheme Workspace Card -->
           <div class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-8 space-y-7">
-            <!-- Meta & Mastery Toggle -->
+            <!-- Meta, Level & Dual-Track Verification Status -->
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span id="stage-level" class="px-2.5 py-1 rounded-lg border bg-emerald-50 text-emerald-700 border-emerald-200 text-xs font-bold">Lv.1 基礎高頻</span>
                 <span id="stage-dept" class="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 text-xs font-semibold">內科</span>
                 <span id="stage-index-label" class="text-xs text-slate-400 font-medium">1 / --</span>
+                <div id="stage-verify-status" class="flex items-center gap-1.5 flex-wrap"></div>
               </div>
               <button onclick="toggleMasteredWord(appState.selectedWordId)" id="btn-stage-master"
                 class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition flex items-center gap-1.5 cursor-pointer">
@@ -348,6 +371,12 @@
                 </div>
                 <p id="stage-example" class="text-xs sm:text-sm text-slate-700 leading-relaxed font-medium"></p>
               </div>
+            </div>
+
+            <!-- Plain-Language Patient Translation & Multi-Audience Scenarios (Elderly / Pediatric) -->
+            <div class="space-y-3 pt-2 border-t border-slate-100">
+              <div id="stage-plain-box" class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/70 space-y-1"></div>
+              <div id="stage-context-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
             </div>
           </div>
         </div>
@@ -486,29 +515,37 @@
             <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">完整醫學單字庫</h1>
             <p class="text-xs sm:text-sm text-slate-500 mt-0.5">九大臨床專科共 <span id="vocab-subtitle-count">360</span> 個高頻核心術語，支援中英文與字根模糊檢索</p>
           </div>
-          <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 self-start">
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span class="text-xs font-semibold text-slate-600">
-              已掌握 <strong id="vocab-mastered-summary" class="text-emerald-700">0</strong> / <span id="vocab-total-summary">360</span> 詞
+          <div class="inline-flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-xl bg-white border border-slate-200/80 self-start">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+              📖 已讀過 <strong id="vocab-viewed-summary" class="text-sky-700">0</strong>
             </span>
+            <span class="text-slate-200">|</span>
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+              🎓 真正學會 <strong id="vocab-verified-summary" class="text-emerald-700">0</strong> / <span id="vocab-total-summary">360</span> 詞
+            </span>
+            <span id="vocab-mastered-summary" class="hidden">0</span>
           </div>
         </div>
 
         <!-- Search & Filters Bar -->
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5">
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div class="relative flex-1">
               <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
               <input type="text" id="vocab-search" oninput="renderVocabList()"
-                placeholder="搜尋英文單字、中文病名或字根（如 itis, cardio, gastro）..."
+                placeholder="搜尋英文單字、白話說法、中文病名或字根（如 itis, cardio, 喘）..."
                 class="w-full pl-10 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500" />
             </div>
-            <div class="inline-flex p-1 rounded-xl bg-slate-100 self-start shrink-0">
-              <button onclick="setMasteryFilter('all')" id="mf-all" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer">全部</button>
-              <button onclick="setMasteryFilter('unmastered')" id="mf-unmastered" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">未掌握</button>
-              <button onclick="setMasteryFilter('mastered')" id="mf-mastered" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">已掌握</button>
+            <div class="inline-flex p-1 rounded-xl bg-slate-100 self-start shrink-0 overflow-x-auto max-w-full no-scrollbar">
+              <button onclick="setMasteryFilter('all')" id="mf-all" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap">全部</button>
+              <button onclick="setMasteryFilter('unread')" id="mf-unread" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap">未讀</button>
+              <button onclick="setMasteryFilter('viewed_only')" id="mf-viewed_only" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap">僅讀過待驗證</button>
+              <button onclick="setMasteryFilter('verified')" id="mf-verified" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap">🎓 真正學會</button>
             </div>
           </div>
+          <div id="vocab-level-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100"></div>
           <div id="vocab-dept-chips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-slate-100"></div>
         </div>
 
@@ -682,20 +719,28 @@
 
             <div class="flex flex-wrap items-center gap-2">
               <button onclick="startDailyQuiz('daily')"
-                class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                <i data-lucide="play" class="w-4 h-4"></i> 每日簽到練習 (5題)
+                class="px-3.5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="play" class="w-4 h-4"></i> 每日簽到 (5題)
+              </button>
+              <button onclick="startDailyQuiz('context')"
+                class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="sparkles" class="w-4 h-4"></i> 情境高亮快刷
+              </button>
+              <button onclick="toggleSelfQuizBuilder()"
+                class="px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4"></i> 自我出題
               </button>
               <button onclick="startConfusableDuel()"
-                class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                class="px-3.5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
                 <i data-lucide="zap" class="w-4 h-4"></i> 易混淆對決
               </button>
               <button onclick="startDailyQuiz('sprint')"
-                class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                <i data-lucide="timer" class="w-4 h-4"></i> 5 分鐘極速快刷
+                class="px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="timer" class="w-4 h-4"></i> 5 分鐘快刷
               </button>
               <button onclick="startDailyQuiz('mistakes')"
-                class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
-                <i data-lucide="rotate-ccw" class="w-4 h-4 text-rose-500"></i> 針對錯題特訓
+                class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition cursor-pointer">
+                <i data-lucide="rotate-ccw" class="w-4 h-4 text-rose-500"></i> 錯題特訓
               </button>
             </div>
           </div>
@@ -753,6 +798,9 @@
         <!-- Active Account Identity Banner -->
         <div id="profile-account-banner" class="bg-white rounded-2xl border border-slate-200/80 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"></div>
 
+        <!-- Class Code & Student/Teacher Role Switcher -->
+        <div id="profile-role-card" class="bg-white rounded-2xl border border-slate-200/80 p-5"></div>
+
         <!-- Clinical Rank & XP Overview Card -->
         <div class="bg-white rounded-2xl border border-slate-200/80 p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div class="flex items-center gap-4">
@@ -779,7 +827,7 @@
             </div>
             <div class="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-100">
               <div class="text-lg font-extrabold text-teal-700" id="profile-stat-mastered">0/--</div>
-              <div class="text-[11px] text-slate-500">已掌握單字</div>
+              <div class="text-[11px] text-slate-500">真正學會單字</div>
             </div>
             <div class="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-100">
               <div class="text-lg font-extrabold text-indigo-600" id="profile-stat-abbr">0/--</div>
@@ -791,6 +839,9 @@
             </div>
           </div>
         </div>
+
+        <!-- Viewed vs Verified Dual-Track & Level 1-3 Progress Card -->
+        <div id="profile-verification-card" class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 space-y-4"></div>
 
         <!-- Two-Column Grid: Monthly Check-in Calendar + 5 Department Tracks -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -893,13 +944,18 @@
         <div id="dict-results-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
       </section>
 
+      <!-- =================================================================== -->
+      <!-- VIEW 7: 教師管理後台 (PHASE 2 TEACHER ANALYTICS & CASE MANAGER)     -->
+      <!-- =================================================================== -->
+      <section id="view-teacher" class="hidden fade-in space-y-5"></section>
+
     </main>
   </div>
 
   <!-- ======================================================================= -->
   <!-- MOBILE FIXED BOTTOM TAB NAVIGATION (< md)                               -->
   <!-- ======================================================================= -->
-  <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-slate-200 z-30 grid grid-cols-6 h-16 px-0.5" aria-label="手機底部導覽">
+  <nav id="mobile-bottom-nav" class="md:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur border-t border-slate-200 z-30 grid grid-cols-6 h-16 px-0.5" aria-label="手機底部導覽">
     <button onclick="switchTab('morpheme')" id="nav-mobile-morpheme" class="flex flex-col items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer">
       <i data-lucide="blocks" class="w-4 h-4"></i><span>字根</span>
     </button>
@@ -919,6 +975,9 @@
     </button>
     <button onclick="switchTab('dictionary')" id="nav-mobile-dictionary" class="flex flex-col items-center justify-center gap-1 text-[10px] font-semibold cursor-pointer">
       <i data-lucide="book-marked" class="w-4 h-4"></i><span>字典</span>
+    </button>
+    <button onclick="switchTab('teacher')" id="nav-mobile-teacher" class="hidden flex flex-col items-center justify-center gap-1 text-[10px] font-bold text-indigo-700 cursor-pointer">
+      <i data-lucide="graduation-cap" class="w-4 h-4"></i><span>教師</span>
     </button>
   </nav>
 

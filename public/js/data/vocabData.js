@@ -2,6 +2,15 @@
 // 資料層：醫學單字庫 (VOCAB_BANK - 360 詞)、九大專科分類與字根速查表 (124 組)
 // =========================================================================
 
+import {
+  assignVocabLevelsAndContexts,
+  LEVEL_META,
+  AUDIENCE_META,
+  highlightTermInSentence
+} from './vocabEnhancements.js';
+
+export { LEVEL_META, AUDIENCE_META, highlightTermInSentence };
+
 export const VOCAB_BANK = [
   {
     "id": "gastroenteritis",
@@ -17222,3 +17231,6 @@ export const MORPHEME_CHEATSHEET = [
     ]
   }
 ];
+
+// 自動為 360 詞補齊 Level 1/2/3 分級、臨床白話對照與多對象衛教情境例句
+assignVocabLevelsAndContexts(VOCAB_BANK);

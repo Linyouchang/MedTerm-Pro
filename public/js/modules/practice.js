@@ -2,8 +2,14 @@
 // 功能模組 4：每日練習與簽到 (綜合測驗 + 易混淆限時對決 + 艾賓浩斯遺忘曲線錯題本)
 // =========================================================================
 
-import { VOCAB_BANK } from '../data/vocabData.js';
-import { ABBR_BANK, EHR_CASES, ROLEPLAY_SCENARIOS } from '../data/clinicalData.js';
+import {
+  VOCAB_BANK,
+  DEPARTMENTS,
+  LEVEL_META,
+  AUDIENCE_META,
+  highlightTermInSentence
+} from '../data/vocabData.js';
+import { ABBR_BANK, getAllEhrCases, ROLEPLAY_SCENARIOS } from '../data/clinicalData.js';
 import { CONFUSABLE_PAIRS, BUILDER_CHALLENGES } from '../data/challengeData.js';
 import {
   appState,
@@ -18,9 +24,21 @@ import {
   getDueErrorCount,
   EBBINGHAUS_STAGES,
   ERROR_REMOVE_STREAK_TARGET,
-  setErrorLogChangeHandler
+  setErrorLogChangeHandler,
+  markWordViewed,
+  recordWordVerification,
+  getWordLearningStatus,
+  requestTabSwitch
 } from '../state.js';
 import { shuffle, formatTime, showToast, refreshIcons } from '../utils.js';
+
+let selfQuizOpen = false;
+const selfQuizConfig = {
+  level: 'all', // 'all' | '1' | '2' | '3'
+  dept: '全部',
+  track: 'both', // 'both' | 'word' | 'context'
+  count: 5
+};
 
 let dailyQuiz = {
   active: false,
@@ -154,12 +172,14 @@ function buildQuestionFromMistakeEntry(entry) {
       const options = shuffle([w.chinese, ...distractors]);
       return {
         id: entry.id,
-        tag: `錯題複習 · ${w.department}`,
+        wordId: w.id,
+        verifyTrack: 'word',
+        tag: `錯題複習 · ${w.department} · Lv.${w.level || 1}`,
         audio: w.term,
         prompt: `醫學術語「${w.term}」(${w.morphemes.map((m) => m.part).join(' + ')}) 的中文意義為？`,
         options,
         ans: options.indexOf(w.chinese),
-        exp: `${w.term} = ${w.chinese}。${w.clinicalTip}`,
+        exp: `${w.term} = ${w.chinese}（對病人白話：${w.plainTerm?.zh || w.chinese}）。${w.clinicalTip}`,
         err: { id: entry.id, type: entry.type || '醫學術語', title: entry.title, detail: entry.detail }
       };
     }
@@ -187,7 +207,7 @@ function buildQuestionFromMistakeEntry(entry) {
 
   // 3. 互動式病歷解密錯題 (ehr-...)
   if (entry.id.startsWith('ehr-')) {
-    for (const c of EHR_CASES) {
+    for (const c of getAllEhrCases()) {
       const eq = c.questions.find((q) => q.id === entry.id);
       if (eq) {
         const tagged = eq.options.map((txt, idx) => ({ txt, ok: idx === eq.ans }));
@@ -285,7 +305,98 @@ function buildQuestionFromMistakeEntry(entry) {
   return null;
 }
 
-function generateCombinedPool(mode, focusErrorId = null) {
+function buildWordMorphemeQuestion(w) {
+  const distractors = shuffle(
+    VOCAB_BANK.filter((x) => x.id !== w.id).map((x) => x.chinese)
+  ).slice(0, 3);
+  const options = shuffle([w.chinese, ...distractors]);
+  return {
+    id: `w-${w.id}`,
+    wordId: w.id,
+    verifyTrack: 'word',
+    tag: `字根單字題 · ${w.department} · Lv.${w.level || 1}`,
+    audio: w.term,
+    prompt: `醫學術語「${w.term}」(${w.morphemes.map((m) => m.part).join(' + ')}) 的中文意義為？`,
+    options,
+    ans: options.indexOf(w.chinese),
+    exp: `${w.term} = ${w.chinese}（對病人白話：${w.plainTerm?.zh || w.chinese}）。${w.clinicalTip}`,
+    err: { id: `w-${w.id}`, type: '醫學術語', title: `${w.term} (${w.chinese})`, detail: w.clinicalTip }
+  };
+}
+
+function buildContextHighlightQuestion(w) {
+  const scenarios = Array.isArray(w.contextScenarios) ? w.contextScenarios : [];
+  const patientScenarios = scenarios.filter((s) => s.audience !== 'handover');
+  const pickedSc =
+    patientScenarios.length > 0
+      ? patientScenarios[Math.floor(Math.random() * patientScenarios.length)]
+      : scenarios[0] || {
+          audience: 'handover',
+          en: w.exampleSentence,
+          zh: w.clinicalTip
+        };
+
+  const audMeta = AUDIENCE_META[pickedSc.audience] || AUDIENCE_META.elderly;
+  const askPlain = Boolean(w.plainTerm && Math.random() < 0.45);
+
+  if (askPlain) {
+    const distractors = shuffle(
+      VOCAB_BANK.filter((x) => x.id !== w.id && x.plainTerm?.zh).map((x) => x.plainTerm.zh)
+    ).slice(0, 3);
+    const options = shuffle([w.plainTerm.zh, ...distractors]);
+    return {
+      id: `ctx-${w.id}`,
+      wordId: w.id,
+      verifyTrack: 'context',
+      tag: `情境白話應用 · ${audMeta.icon} ${audMeta.short} · Lv.${w.level || 1}`,
+      audio: pickedSc.en,
+      contextHtml: highlightTermInSentence(pickedSc.en, w.term, 'highlight'),
+      contextAudienceLabel: `${audMeta.icon} ${audMeta.label}`,
+      contextAudienceCls: audMeta.badgeCls,
+      prompt: `請閱讀上方情境句，向病人／家屬說明高亮詞彙時，下列哪個「白話解釋」最正確？`,
+      options,
+      ans: options.indexOf(w.plainTerm.zh),
+      exp: `【語境解析】${pickedSc.zh}（專業術語 ${w.term} = ${w.chinese}；白話：${w.plainTerm.en}）`,
+      err: {
+        id: `w-${w.id}`,
+        type: '情境應用題',
+        title: `${w.term} (${w.chinese})`,
+        detail: `${w.plainTerm.zh} — ${pickedSc.zh}`
+      }
+    };
+  }
+
+  const distractors = shuffle(
+    VOCAB_BANK.filter((x) => x.id !== w.id).map((x) => x.chinese)
+  ).slice(0, 3);
+  const options = shuffle([w.chinese, ...distractors]);
+  return {
+    id: `ctx-${w.id}`,
+    wordId: w.id,
+    verifyTrack: 'context',
+    tag: `情境高亮猜詞 · ${audMeta.icon} ${audMeta.short} · Lv.${w.level || 1}`,
+    audio: pickedSc.en,
+    contextHtml: highlightTermInSentence(pickedSc.en, w.term, 'highlight'),
+    contextAudienceLabel: `${audMeta.icon} ${audMeta.label}`,
+    contextAudienceCls: audMeta.badgeCls,
+    prompt: `請從上方情境對話推論，以黃色高亮標示的醫學術語最接近下列何者意義？`,
+    options,
+    ans: options.indexOf(w.chinese),
+    exp: `【語境解析】${pickedSc.zh}（${w.term} = ${w.chinese}；對病人白話：${w.plainTerm?.zh || w.chinese}）`,
+    err: {
+      id: `w-${w.id}`,
+      type: '情境應用題',
+      title: `${w.term} (${w.chinese})`,
+      detail: `${w.clinicalTip} — ${pickedSc.zh}`
+    }
+  };
+}
+
+function generateCombinedPool(mode, focusErrorId = null, customQuestions = null) {
+  if (Array.isArray(customQuestions) && customQuestions.length > 0) {
+    return customQuestions;
+  }
+
   if (mode === 'mistakes' && appState.errorLog.length > 0) {
     const now = Date.now();
     let orderedEntries = [...appState.errorLog];
@@ -315,55 +426,143 @@ function generateCombinedPool(mode, focusErrorId = null) {
     }
   }
 
-  const pool = [];
-  VOCAB_BANK.forEach((w) => {
-    const distractors = shuffle(VOCAB_BANK.filter((x) => x.id !== w.id).map((x) => x.chinese)).slice(
-      0,
-      3
-    );
-    const options = shuffle([w.chinese, ...distractors]);
-    pool.push({
-      id: `w-${w.id}`,
-      tag: `${w.department}術語`,
-      audio: w.term,
-      prompt: `醫學術語「${w.term}」(${w.morphemes.map((m) => m.part).join(' + ')}) 的中文意義為？`,
-      options,
-      ans: options.indexOf(w.chinese),
-      exp: `${w.term} = ${w.chinese}。${w.clinicalTip}`,
-      err: { id: `w-${w.id}`, type: '醫學術語', title: `${w.term} (${w.chinese})`, detail: w.clinicalTip }
-    });
-  });
+  // 情境高亮猜詞快刷模式（長輩／兒童家屬／團隊交班情境）
+  if (mode === 'context') {
+    const pickedWords = shuffle(VOCAB_BANK).slice(0, 8);
+    return pickedWords.map((w) => buildContextHighlightQuestion(w));
+  }
 
-  ABBR_BANK.forEach((a) => {
-    const distractors = shuffle(ABBR_BANK.filter((x) => x.id !== a.id).map((x) => x.zh)).slice(0, 3);
-    const options = shuffle([a.zh, ...distractors]);
-    pool.push({
-      id: `abbr-${a.abbr}`,
-      tag: `臨床縮寫 · ${a.category}`,
-      audio: a.full.replace(/\(.*?\)/g, '').trim(),
-      prompt: `病歷高頻縮寫「${a.abbr}」(${a.full}) 代表什麼意思？`,
-      options,
-      ans: options.indexOf(a.zh),
-      exp: `${a.abbr} = ${a.zh}。例句：${a.example}`,
+  // 每日簽到 (5 題)：2 題字根單字 + 2 題情境高亮猜詞 + 1 題臨床縮寫，自然推進「真正學會」雙軌驗證
+  if (mode === 'daily') {
+    const pickedWords = shuffle(VOCAB_BANK).slice(0, 4);
+    const wordQs = pickedWords.slice(0, 2).map(buildWordMorphemeQuestion);
+    const ctxQs = pickedWords.slice(2, 4).map(buildContextHighlightQuestion);
+    const abbrPicked = shuffle(ABBR_BANK)[0];
+    const abbrDistractors = shuffle(
+      ABBR_BANK.filter((x) => x.id !== abbrPicked.id).map((x) => x.zh)
+    ).slice(0, 3);
+    const abbrOpts = shuffle([abbrPicked.zh, ...abbrDistractors]);
+    const abbrQ = {
+      id: `abbr-${abbrPicked.abbr}`,
+      tag: `臨床縮寫 · ${abbrPicked.category}`,
+      audio: abbrPicked.full.replace(/\(.*?\)/g, '').trim(),
+      prompt: `病歷高頻縮寫「${abbrPicked.abbr}」(${abbrPicked.full}) 代表什麼意思？`,
+      options: abbrOpts,
+      ans: abbrOpts.indexOf(abbrPicked.zh),
+      exp: `${abbrPicked.abbr} = ${abbrPicked.zh}。例句：${abbrPicked.example}`,
       err: {
-        id: `abbr-${a.abbr}`,
+        id: `abbr-${abbrPicked.abbr}`,
         type: '臨床縮寫',
-        refId: a.id,
-        title: `${a.abbr} (${a.zh})`,
-        detail: `${a.full} — ${a.tip}`
+        refId: abbrPicked.id,
+        title: `${abbrPicked.abbr} (${abbrPicked.zh})`,
+        detail: `${abbrPicked.full} — ${abbrPicked.tip}`
       }
-    });
-  });
+    };
+    return shuffle([...wordQs, ...ctxQs, abbrQ]);
+  }
 
-  return shuffle(pool).slice(0, mode === 'daily' ? 5 : 10);
+  // 極速快刷 (10 題)：混合字根單字、情境高亮猜詞與臨床縮寫
+  const pickedForSprint = shuffle(VOCAB_BANK).slice(0, 8);
+  const wordSprint = pickedForSprint.slice(0, 4).map(buildWordMorphemeQuestion);
+  const ctxSprint = pickedForSprint.slice(4, 8).map(buildContextHighlightQuestion);
+  const abbrSprint = shuffle(ABBR_BANK)
+    .slice(0, 2)
+    .map((a) => {
+      const distractors = shuffle(ABBR_BANK.filter((x) => x.id !== a.id).map((x) => x.zh)).slice(0, 3);
+      const options = shuffle([a.zh, ...distractors]);
+      return {
+        id: `abbr-${a.abbr}`,
+        tag: `臨床縮寫 · ${a.category}`,
+        audio: a.full.replace(/\(.*?\)/g, '').trim(),
+        prompt: `病歷高頻縮寫「${a.abbr}」(${a.full}) 代表什麼意思？`,
+        options,
+        ans: options.indexOf(a.zh),
+        exp: `${a.abbr} = ${a.zh}。例句：${a.example}`,
+        err: {
+          id: `abbr-${a.abbr}`,
+          type: '臨床縮寫',
+          refId: a.id,
+          title: `${a.abbr} (${a.zh})`,
+          detail: `${a.full} — ${a.tip}`
+        }
+      };
+    });
+
+  return shuffle([...wordSprint, ...ctxSprint, ...abbrSprint]);
 }
 
-export function startDailyQuiz(mode, focusErrorId = null) {
+export function toggleSelfQuizBuilder() {
+  selfQuizOpen = !selfQuizOpen;
+  if (selfQuizOpen) {
+    dailyQuiz.active = false;
+    duelState.active = false;
+  }
+  renderDailyQuizArena();
+  refreshIcons();
+}
+
+export function setSelfQuizOption(key, val) {
+  selfQuizConfig[key] = key === 'count' ? Number(val) : String(val);
+  renderDailyQuizArena();
+  refreshIcons();
+}
+
+export function launchSelfQuiz() {
+  const candidates = VOCAB_BANK.filter((w) => {
+    const matchLv = selfQuizConfig.level === 'all' || String(w.level) === selfQuizConfig.level;
+    const matchDept = selfQuizConfig.dept === '全部' || w.department === selfQuizConfig.dept;
+    return matchLv && matchDept;
+  });
+
+  if (candidates.length === 0) {
+    showToast('此篩選條件下沒有可用單字，請放寬分級或科別篩選', 'warning');
+    return;
+  }
+
+  const picked = shuffle(candidates).slice(0, selfQuizConfig.count);
+  const questions = picked.map((w, i) => {
+    if (selfQuizConfig.track === 'word') return buildWordMorphemeQuestion(w);
+    if (selfQuizConfig.track === 'context') return buildContextHighlightQuestion(w);
+    // 雙軌混合：優先挑選該單字尚未通過的軌道，加速達成「真正學會」
+    const st = getWordLearningStatus(w.id);
+    if (!st.wordPassed && st.contextPassed) return buildWordMorphemeQuestion(w);
+    if (st.wordPassed && !st.contextPassed) return buildContextHighlightQuestion(w);
+    return i % 2 === 0 ? buildWordMorphemeQuestion(w) : buildContextHighlightQuestion(w);
+  });
+
+  selfQuizOpen = false;
+  startDailyQuiz('self', null, questions);
+}
+
+/**
+ * 由單字庫單字卡一鍵發起「雙軌驗證測驗」（字根單字題＋情境高亮題）
+ */
+export function startSingleWordVerifyQuiz(wordId) {
+  const w = VOCAB_BANK.find((x) => x.id === wordId);
+  if (!w) return;
+  markWordViewed(w.id);
+
+  const st = getWordLearningStatus(w.id);
+  const questions = [];
+  if (!st.wordPassed || st.verified) questions.push(buildWordMorphemeQuestion(w));
+  if (!st.contextPassed || st.verified) questions.push(buildContextHighlightQuestion(w));
+
+  selfQuizOpen = false;
+  requestTabSwitch('practice');
+  startDailyQuiz('verify', null, questions);
+  const arenaEl = document.getElementById('quiz-arena');
+  if (arenaEl && typeof arenaEl.scrollIntoView === 'function') {
+    arenaEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+export function startDailyQuiz(mode, focusErrorId = null, customQuestions = null) {
   if (mode === 'mistakes' && appState.errorLog.length === 0) {
     showToast('目前錯題本沒有待複習題目，已為您開啟每日綜合練習！', 'info');
     mode = 'daily';
   }
 
+  selfQuizOpen = false;
   stopDuelTimer();
   duelState.active = false;
   duelState.view = 'idle';
@@ -371,7 +570,7 @@ export function startDailyQuiz(mode, focusErrorId = null) {
   dailyQuiz = {
     active: true,
     mode,
-    questions: generateCombinedPool(mode, focusErrorId),
+    questions: generateCombinedPool(mode, focusErrorId, customQuestions),
     idx: 0,
     score: 0,
     combo: 0,
@@ -416,6 +615,112 @@ function renderDailyQuizArena() {
     return;
   }
   if (!dailyQuiz.active) {
+    if (selfQuizOpen) {
+      const levels = [
+        { id: 'all', label: '全部 Level' },
+        { id: '1', label: 'Lv.1 基礎' },
+        { id: '2', label: 'Lv.2 專科' },
+        { id: '3', label: 'Lv.3 進階' }
+      ];
+      const tracks = [
+        { id: 'both', label: '雙軌混合（推薦）', desc: '自動補足未通過軌道，加速解鎖「真正學會」' },
+        { id: 'word', label: '字根／單字題', desc: '檢驗字源拆解與專科術語中英對應' },
+        { id: 'context', label: '情境高亮猜詞題', desc: '從長輩／兒童家屬衛教情境推論字義與白話說法' }
+      ];
+      const counts = [5, 10, 15];
+      const matchingPoolCount = VOCAB_BANK.filter(
+        (w) =>
+          (selfQuizConfig.level === 'all' || String(w.level) === selfQuizConfig.level) &&
+          (selfQuizConfig.dept === '全部' || w.department === selfQuizConfig.dept)
+      ).length;
+
+      el.innerHTML = `
+        <div class="space-y-5 fade-in">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h2 class="font-bold text-base text-slate-900">🎛️ 學生自我出題產生器</h2>
+              <p class="text-xs text-slate-500 mt-0.5">依程度與專科自由組卷，同時通過「字根單字題＋情境應用題」各 1 次即可驗證為「真正學會」</p>
+            </div>
+            <button onclick="toggleSelfQuizBuilder()" class="text-xs font-semibold text-slate-400 hover:text-slate-700 cursor-pointer">關閉</button>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-slate-700">1. 選擇分級程度 (Level 1–3)</div>
+            <div class="flex flex-wrap gap-2">
+              ${levels
+                .map(
+                  (lv) => `
+                    <button onclick="setSelfQuizOption('level', '${lv.id}')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                      selfQuizConfig.level === lv.id
+                        ? 'bg-teal-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                    }">${lv.label}</button>
+                  `
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-slate-700">2. 選擇臨床專科</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${DEPARTMENTS.map(
+                (d) => `
+                  <button onclick="setSelfQuizOption('dept', '${d}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    selfQuizConfig.dept === d
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }">${d}</button>
+                `
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-slate-700">3. 選擇檢核題型</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              ${tracks
+                .map(
+                  (t) => `
+                    <button onclick="setSelfQuizOption('track', '${t.id}')" class="text-left p-3 rounded-xl border transition cursor-pointer ${
+                      selfQuizConfig.track === t.id
+                        ? 'bg-teal-50 border-teal-500 text-teal-950'
+                        : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+                    }">
+                      <div class="text-xs font-extrabold">${t.label}</div>
+                      <div class="text-[11px] text-slate-500 mt-0.5">${t.desc}</div>
+                    </button>
+                  `
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-slate-700">題數：</span>
+              ${counts
+                .map(
+                  (cnt) => `
+                    <button onclick="setSelfQuizOption('count', ${cnt})" class="px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                      selfQuizConfig.count === cnt
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                    }">${cnt} 題</button>
+                  `
+                )
+                .join('')}
+              <span class="text-[11px] text-slate-400 ml-1">（符合題庫共 ${matchingPoolCount} 詞）</span>
+            </div>
+            <button onclick="launchSelfQuiz()" class="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold transition cursor-pointer">
+              立即出題開測 →
+            </button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
     const dueNow = getDueErrorCount();
     const summary =
       dailyQuiz.questions.length > 0 && dailyQuiz.idx > 0
@@ -425,14 +730,14 @@ function renderDailyQuizArena() {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">
           <h2 class="font-bold text-base text-slate-900">準備好開始今日臨床綜合練習了嗎？</h2>
-          <p class="text-xs sm:text-sm text-slate-500">題庫動態整合 ${VOCAB_BANK.length} 個專科單字、${ABBR_BANK.length} 組臨床縮寫，或挑戰 ${CONFUSABLE_PAIRS.length} 組「易混淆限時二選一對決」！${dueNow > 0 ? `<strong class="text-rose-600">（目前有 ${dueNow} 題錯題已到期應複習）</strong>` : ''}</p>
+          <p class="text-xs sm:text-sm text-slate-500">整合「字根單字題」與「長輩／兒童家屬高亮情境題」，兩者皆答對 1 次即解鎖「🎓 真正學會」！${dueNow > 0 ? `<strong class="text-rose-600">（目前有 ${dueNow} 題錯題已到期應複習）</strong>` : ''}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <button onclick="startDailyQuiz('daily')" class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold cursor-pointer">
-            5 題簽到練習
+          <button onclick="startDailyQuiz('context')" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold cursor-pointer">
+            🌟 情境高亮猜詞
           </button>
-          <button onclick="startConfusableDuel()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-bold cursor-pointer">
-            ⚡ 易混淆對決
+          <button onclick="toggleSelfQuizBuilder()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold cursor-pointer">
+            🎛️ 自我出題
           </button>
         </div>
       </div>
@@ -461,11 +766,36 @@ function renderDailyQuizArena() {
         <button onclick="endDailyQuiz()" class="text-xs text-slate-400 hover:text-rose-600 font-semibold cursor-pointer">結束練習</button>
       </div>
 
+      ${
+        q.contextHtml
+          ? `
+            <div class="p-4 sm:p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="px-2.5 py-0.5 rounded-lg border text-xs font-bold ${q.contextAudienceCls || 'bg-amber-50 text-amber-800 border-amber-200'}">${escapeHtml(q.contextAudienceLabel || '臨床情境')}</span>
+                <div class="flex items-center gap-1.5">
+                  <button onclick="speakUS('${safeAudio}', 0.92)" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+                    <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> 朗讀情境
+                  </button>
+                  <button onclick="speakUS('${safeAudio}', 0.68)" class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 text-amber-700 text-[11px] font-bold cursor-pointer">
+                    慢速 0.68x
+                  </button>
+                </div>
+              </div>
+              <p class="text-sm sm:text-base text-slate-900 leading-relaxed font-medium">${q.contextHtml}</p>
+            </div>
+          `
+          : ''
+      }
+
       <div class="flex items-start justify-between gap-3">
         <h3 class="text-base sm:text-lg font-bold text-slate-900 leading-snug">${escapeHtml(q.prompt)}</h3>
-        <button onclick="speakUS('${safeAudio}', 0.95)" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 flex items-center justify-center shrink-0 cursor-pointer" title="聽發音">
-          <i data-lucide="volume-2" class="w-4 h-4"></i>
-        </button>
+        ${
+          !q.contextHtml
+            ? `<button onclick="speakUS('${safeAudio}', 0.95)" class="w-9 h-9 rounded-xl bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 flex items-center justify-center shrink-0 cursor-pointer" title="聽發音">
+                 <i data-lucide="volume-2" class="w-4 h-4"></i>
+               </button>`
+            : ''
+        }
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -501,14 +831,26 @@ export function submitDailyQuizAns(optIdx) {
     dailyQuiz.score += xpGain;
     awardXP(xpGain, dailyQuiz.combo >= 3 ? '答對 + 連擊獎勵' : '答對題目');
 
+    // 雙軌驗證：「字根／單字題」與「情境應用題」各通過 1 次即正式解鎖「真正學會」
+    if (q.wordId && q.verifyTrack) {
+      const vRes = recordWordVerification(q.wordId, q.verifyTrack);
+      if (vRes?.justVerified) {
+        reviewProgressNote += `<div class="mt-1.5 text-xs font-extrabold text-emerald-800">🎓 雙軌驗證達成！（字根題 ✓ ＋ 情境題 ✓）此單字正式升級為「真正學會」(+25 XP)</div>`;
+      } else if (vRes && !vRes.isVerified) {
+        const missingTrack = vRes.wordPassed ? '情境應用題' : '字根／單字題';
+        reviewProgressNote += `<div class="mt-1.5 text-xs font-bold text-teal-700">📌 驗證進度 1/2（字根題 ${vRes.wordPassed ? '✓' : '○'} · 情境題 ${vRes.contextPassed ? '✓' : '○'}）：再通過 1 次「${missingTrack}」即真正學會！</div>`;
+      }
+    }
+
     const errRes = recordErrorLogAnswer(q.err.id, true);
     if (errRes?.status === 'removed') {
-      reviewProgressNote = `<div class="mt-1.5 text-xs font-bold text-emerald-700">🎉 本題已連續答對 ${ERROR_REMOVE_STREAK_TARGET} 次，正式從錯題本移出！</div>`;
+      reviewProgressNote += `<div class="mt-1.5 text-xs font-bold text-emerald-700">🎉 本題已連續答對 ${ERROR_REMOVE_STREAK_TARGET} 次，正式從錯題本移出！</div>`;
     } else if (errRes?.status === 'progressed') {
-      reviewProgressNote = `<div class="mt-1.5 text-xs font-bold text-teal-700">📈 錯題連對進度：${errRes.consecutiveCorrect} / ${ERROR_REMOVE_STREAK_TARGET} 次（推進至「${errRes.stage}」階段，再答對 1 次即移出錯題本）</div>`;
+      reviewProgressNote += `<div class="mt-1.5 text-xs font-bold text-teal-700">📈 錯題連對進度：${errRes.consecutiveCorrect} / ${ERROR_REMOVE_STREAK_TARGET} 次（推進至「${errRes.stage}」階段，再答對 1 次即移出錯題本）</div>`;
     }
   } else {
     dailyQuiz.combo = 0;
+    if (q.wordId) markWordViewed(q.wordId);
     addErrorLog(q.err);
     reviewProgressNote = `<div class="mt-1.5 text-xs font-bold text-rose-700">⏱️ 已記錄答錯時間並重設為「20分鐘」複習階段（連對進度歸零：0 / ${ERROR_REMOVE_STREAK_TARGET}）</div>`;
   }

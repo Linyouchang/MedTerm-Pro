@@ -1,8 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isTeacher() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
+    }
+
+    // 學生只能讀寫自己的學習紀錄；教師可讀取班級學生學習統計
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if isSignedIn() && (request.auth.uid == userId || isTeacher());
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // 班級設定集合
+    match /classes/{classId} {
+      allow read: if isSignedIn();
+      allow write: if isTeacher();
+    }
+
+    // 互動式模擬病歷案例庫（登入可讀，教師可新增／編輯／刪除）
+    match /cases/{caseId} {
+      allow read: if isSignedIn();
+      allow write: if isTeacher();
     }
   }
 }

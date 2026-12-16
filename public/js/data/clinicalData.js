@@ -2445,3 +2445,102 @@ export const EHR_CASES = [
     ]
   }
 ];
+
+// 為內建病歷補上對病人／家屬的白話衛教版與來源／版權審核標記
+const BUILTIN_EHR_EXTRAS = {
+  'ehr-im': {
+    source: 'AI 模擬編寫 · 待教師複核',
+    copyrightStatus: '教學模擬（無個資）',
+    plainEducation: {
+      audience: 'elderly',
+      heading: '👴 給長輩與家屬的白話衛教版（出院／床邊說明）',
+      en: 'Mr. Lin, your heart is working a little harder than usual right now, so extra fluid built up in your legs and lungs and made you feel short of breath. We gave you water-pill medicine through your IV to help you pee out the extra water, and we are keeping your oxygen at a gentle level that is safe for your lungs. Please tell your nurse whenever you feel more short of breath or dizzy.',
+      zh: '林伯伯您好，您目前心臟幫浦比較吃力，所以多餘的水分積在雙腳和肺部，讓您覺得很喘。我們已經透過點滴給您利尿劑幫忙把多餘的水排出來，也將氧氣調在對您肺部最安全的範圍。只要覺得更喘或頭暈，請隨時按鈴告訴護理師喔！'
+    }
+  },
+  'ehr-surg': {
+    source: 'AI 模擬編寫 · 待教師複核',
+    copyrightStatus: '教學模擬（無個資）',
+    plainEducation: {
+      audience: 'elderly',
+      heading: '💬 給病人與家屬的白話衛教版（術後照護說明）',
+      en: 'Ms. Wu, your gallbladder removal went very smoothly. That mild ache in your right shoulder is completely normal—it comes from the harmless air used during keyhole surgery, and taking short walks around the hallway will help it fade faster. Since your tummy is making normal sounds and you passed gas, you can start sipping clear water and broth slowly today.',
+      zh: '吳小姐，您的微創膽囊手術非常順利！右肩有點痠痛是正常現象，那是手術時打入的氣體造成的，多下床在走廊慢慢走動就會消散得很快。現在腸子已經恢復蠕動也排氣了，今天可以開始慢慢小口喝清開水與清湯囉。'
+    }
+  },
+  'ehr-er': {
+    source: 'AI 模擬編寫 · 待教師複核',
+    copyrightStatus: '教學模擬（無個資）',
+    plainEducation: {
+      audience: 'elderly',
+      heading: '🚨 給家屬的白話緊急說明（急診家屬溝通）',
+      en: 'Mrs. Chen, the heart tracing showed a blocked blood vessel feeding your husband’s heart muscle—this is a heart attack. We already gave him aspirin to keep the clot from growing and our heart team is preparing the procedure room right now to open the blocked artery as fast as possible.',
+      zh: '陳太太您好，剛才的心電圖顯示先生供應心肌的血管塞住了，也就是急性心肌梗塞。我們已經立刻給他阿斯匹靈防止血栓變大，心導管團隊現在正全力準備，盡快幫他把塞住的血管打通。'
+    }
+  },
+  'ehr-peds': {
+    source: 'AI 模擬編寫 · 待教師複核',
+    copyrightStatus: '教學模擬（無個資）',
+    plainEducation: {
+      audience: 'pediatric',
+      heading: '👶 給爸爸媽媽的白話衛教版（兒科病房指導）',
+      en: 'Mom and Dad, baby Mia has a viral chest cold affecting her tiny airways, which is why she is breathing fast and wheezing. We will gently clear her stuffy nose with saline drops right before feeding so she can drink comfortably, and we will weigh her wet diapers to make sure her body is getting enough fluid.',
+      zh: '爸爸媽媽別太擔心，Mia 得的是病毒感染引起的細支氣管發炎，小氣管腫起來所以呼吸比較快、有喘鳴聲。我們會在每次餵奶前用生理食鹽水輕輕幫她通鼻子，讓她喝奶更順暢，也會幫尿布秤重來確認水分有沒有補充足夠喔。'
+    }
+  }
+};
+
+EHR_CASES.forEach((c) => {
+  const extra = BUILTIN_EHR_EXTRAS[c.id];
+  c.source = extra?.source || 'AI 模擬編寫 · 待教師複核';
+  c.copyrightStatus = extra?.copyrightStatus || '教學模擬（無個資）';
+  c.plainEducation = extra?.plainEducation || null;
+  c.isBuiltin = true;
+});
+
+const LOCAL_CUSTOM_CASES_KEY = 'medterm_pro_v4_custom_ehr_cases';
+let _cloudEhrCases = [];
+
+function loadLocalCustomCases() {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(LOCAL_CUSTOM_CASES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalCustomEhrCases(cases) {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(LOCAL_CUSTOM_CASES_KEY, JSON.stringify(cases));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function setCloudEhrCases(cases = []) {
+  _cloudEhrCases = Array.isArray(cases) ? cases : [];
+}
+
+export function getCustomEhrCases() {
+  const map = new Map();
+  loadLocalCustomCases().forEach((c) => {
+    if (c && c.id) map.set(c.id, c);
+  });
+  _cloudEhrCases.forEach((c) => {
+    if (c && c.id) map.set(c.id, c);
+  });
+  return Array.from(map.values());
+}
+
+/**
+ * 取得內建 + 教師匯入／雲端同步之所有互動模擬病歷
+ */
+export function getAllEhrCases() {
+  return [...EHR_CASES, ...getCustomEhrCases()];
+}

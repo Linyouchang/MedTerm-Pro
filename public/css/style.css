@@ -121,3 +121,17 @@ body {
 .slot-shake {
   animation: slotShake 0.35s ease;
 }
+
+/* Interactive EHR sentence-by-sentence read-aloud highlight */
+.ehr-sentence-span {
+  transition: background-color 0.18s ease, box-shadow 0.18s ease;
+  border-radius: 6px;
+  padding: 1px 3px;
+}
+.ehr-sentence-span:hover {
+  background-color: rgba(13, 148, 136, 0.08);
+}
+.ehr-sentence-active {
+  background-color: #fef08a !important;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.45);
+}

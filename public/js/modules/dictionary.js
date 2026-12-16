@@ -2,7 +2,7 @@
 // 功能模組 6：醫學字典查詢 (A-Z 整合檢索 + 即時字根智慧拆解 + 最近查詢紀錄)
 // =========================================================================
 
-import { VOCAB_BANK, MORPHEME_CHEATSHEET } from '../data/vocabData.js';
+import { VOCAB_BANK, MORPHEME_CHEATSHEET, LEVEL_META } from '../data/vocabData.js';
 import { ABBR_BANK } from '../data/clinicalData.js';
 import { refreshIcons } from '../utils.js';
 
@@ -94,9 +94,12 @@ function getUnifiedDictionaryEntries() {
       sub: `${w.ipa} · ${w.department}`,
       desc: w.clinicalTip,
       extra: w.exampleSentence,
+      level: w.level || 1,
+      plainZh: w.plainTerm?.zh || '',
+      plainEn: w.plainTerm?.en || '',
       morphemeLine: w.morphemes.map((m) => `${m.part} (${m.meaning.split(' ')[0]})`).join(' + '),
       speakText: w.term,
-      searchBlob: `${w.term} ${w.chinese} ${w.department} ${w.morphemes.map((m) => m.part + ' ' + m.meaning).join(' ')} ${w.clinicalTip}`.toLowerCase()
+      searchBlob: `${w.term} ${w.chinese} ${w.department} ${w.plainTerm?.zh || ''} ${w.plainTerm?.en || ''} ${w.morphemes.map((m) => m.part + ' ' + m.meaning).join(' ')} ${w.clinicalTip}`.toLowerCase()
     });
   });
 
@@ -487,6 +490,10 @@ export function renderDictionaryResults() {
             ? `<button onclick="jumpToCheatSheetMorpheme('${item.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold transition cursor-pointer">反查同源詞</button>`
             : `<button onclick="jumpToClinicalAbbr()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold transition cursor-pointer">前往縮寫庫</button>`;
 
+      const lvBadge =
+        item.entryType === 'vocab' && item.level
+          ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${(LEVEL_META[item.level] || LEVEL_META[1]).badgeCls}">Lv.${item.level}</span>`
+          : '';
       const safeSpeak = item.speakText.replace(/'/g, "\\'");
       return `
         <div class="bg-white rounded-2xl border ${item.jciHighRisk ? 'border-rose-300 ring-1 ring-rose-100' : 'border-slate-200/80'} p-4 flex flex-col justify-between gap-3 hover:border-teal-300 transition">
@@ -495,6 +502,7 @@ export function renderDictionaryResults() {
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   ${badge}
+                  ${lvBadge}
                   ${item.jciHighRisk ? '<span class="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-extrabold">🚨 臨床高風險／JCI 警示</span>' : ''}
                   <span class="${item.entryType === 'vocab' ? 'font-bold' : 'font-mono font-extrabold'} text-base text-slate-900">${item.key}</span>
                   <span class="text-sm font-bold text-teal-700">${item.zh}</span>
@@ -506,6 +514,7 @@ export function renderDictionaryResults() {
               </button>
             </div>
             ${item.jciHighRisk ? `<div class="text-[11px] font-medium text-rose-900 bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-lg leading-relaxed">⚠️ ${escapeHtmlAttr(item.jciWarning)}</div>` : ''}
+            ${item.plainZh ? `<div class="text-[11px] bg-amber-50/70 border border-amber-100 text-amber-950 px-2.5 py-1.5 rounded-lg"><strong class="text-amber-800">💬 對病人白話：</strong>${escapeHtmlAttr(item.plainZh)}</div>` : ''}
             ${item.morphemeLine ? `<div class="text-[11px] font-semibold text-indigo-700 bg-indigo-50/60 px-2.5 py-1.5 rounded-lg">${item.morphemeLine}</div>` : ''}
             <p class="text-xs text-slate-600 leading-relaxed">${item.desc}</p>
             <p class="text-[11px] text-slate-400 leading-relaxed">${item.extra}</p>

@@ -56,10 +56,115 @@ export function speakUS(text, rate = 1.0) {
   }
 }
 
+let _speechSeqToken = 0;
+
+/**
+ * 停止目前所有進行中的語音朗讀（含段落連續朗讀）
+ */
+export function stopSpeech() {
+  _speechSeqToken += 1;
+  try {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+/**
+ * 將英文病歷或衛教段落拆分為適合逐句朗讀的句子陣列
+ */
+export function splitIntoSentences(rawText) {
+  const lines = String(rawText || '')
+    .split(/\n+/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const sentences = [];
+  lines.forEach((line) => {
+    const parts = line.match(/[^.!?]+[.!?]*\s*/g) || [line];
+    parts.forEach((p) => {
+      const clean = p.trim();
+      if (clean) sentences.push(clean);
+    });
+  });
+  return sentences;
+}
+
+/**
+ * 逐句朗讀英文病歷／衛教段落，並透過回呼即時標示目前正在朗讀的句子索引
+ */
+export function speakParagraphSequence(sentences, { rate = 0.9, onSentenceStart, onEnd } = {}) {
+  if (!Array.isArray(sentences) || sentences.length === 0) return false;
+  if (!isSpeechSynthesisSupported()) {
+    showToast('目前瀏覽器環境不支援語音朗讀，建議使用 Chrome、Edge 或 Safari 開啟', 'warning');
+    return false;
+  }
+
+  stopSpeech();
+  const token = _speechSeqToken;
+  let idx = 0;
+
+  const speakNext = () => {
+    if (token !== _speechSeqToken) return;
+    if (idx >= sentences.length) {
+      if (typeof onEnd === 'function') onEnd();
+      return;
+    }
+
+    const sentenceText = sentences[idx];
+    if (typeof onSentenceStart === 'function') onSentenceStart(idx);
+
+    const utter = new SpeechSynthesisUtterance(sentenceText);
+    utter.lang = 'en-US';
+    utter.rate = Number.isFinite(Number(rate)) ? Number(rate) : 0.9;
+    utter.onend = () => {
+      if (token !== _speechSeqToken) return;
+      idx += 1;
+      speakNext();
+    };
+    utter.onerror = (event) => {
+      if (token !== _speechSeqToken) return;
+      const errType = event?.error || '';
+      if (errType === 'canceled' || errType === 'interrupted') return;
+      if (typeof onEnd === 'function') onEnd();
+    };
+    window.speechSynthesis.speak(utter);
+  };
+
+  speakNext();
+  return true;
+}
+
+/**
+ * 匯出 UTF-8 BOM CSV 檔案（確保 Windows Excel 開啟繁體中文不亂碼）
+ */
+export function downloadCsv(filename, headers, rows) {
+  const escapeCell = (val) => {
+    const str = String(val ?? '');
+    if (/[",\n\r]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const csvLines = [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))];
+  const bom = '\uFEFF';
+  const blob = new Blob([bom + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /**
  * 顯示右上角浮動通知與 XP 獲得提示
  */
 export function showToast(message, type = 'info') {
+  if (typeof document === 'undefined') return;
   const stack = document.getElementById('toast-stack');
   if (!stack) return;
   const styleMap = {
@@ -80,6 +185,7 @@ export function showToast(message, type = 'info') {
  * 開啟共用彈窗並填入 HTML 內容
  */
 export function openModal(htmlContent) {
+  if (typeof document === 'undefined') return;
   const contentEl = document.getElementById('modal-content');
   const backdropEl = document.getElementById('modal-backdrop');
   if (contentEl) contentEl.innerHTML = htmlContent;
@@ -91,6 +197,7 @@ export function openModal(htmlContent) {
  * 關閉共用彈窗
  */
 export function closeModal() {
+  if (typeof document === 'undefined') return;
   const backdropEl = document.getElementById('modal-backdrop');
   if (backdropEl) backdropEl.classList.add('hidden');
 }

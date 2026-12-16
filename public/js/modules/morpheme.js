@@ -2,7 +2,14 @@
 // 功能模組 1：字根學習 (積木拆解器 + 組字挑戰 + 字根對照速查表)
 // =========================================================================
 
-import { VOCAB_BANK, DEPARTMENTS, MORPHEME_CHEATSHEET } from '../data/vocabData.js';
+import {
+  VOCAB_BANK,
+  DEPARTMENTS,
+  MORPHEME_CHEATSHEET,
+  LEVEL_META,
+  AUDIENCE_META,
+  highlightTermInSentence
+} from '../data/vocabData.js';
 import { BUILDER_CHALLENGES } from '../data/challengeData.js';
 import {
   appState,
@@ -12,7 +19,10 @@ import {
   recordDailyPracticeProgress,
   addErrorLog,
   recordErrorLogAnswer,
-  requestTabSwitch
+  requestTabSwitch,
+  markWordViewed,
+  recordWordVerification,
+  getWordLearningStatus
 } from '../state.js';
 import { speakUS, showToast, openModal, closeModal, shuffle, refreshIcons } from '../utils.js';
 
@@ -274,9 +284,28 @@ export function toggleMorphemeRandomMode() {
 }
 
 export function getFilteredMorphemeWords() {
-  return appState.morphemeDeptFilter === '全部'
-    ? VOCAB_BANK
-    : VOCAB_BANK.filter((w) => w.department === appState.morphemeDeptFilter);
+  const levelFilter = String(appState.morphemeLevelFilter || 'all');
+  return VOCAB_BANK.filter((w) => {
+    const matchDept =
+      appState.morphemeDeptFilter === '全部' || w.department === appState.morphemeDeptFilter;
+    const matchLevel = levelFilter === 'all' || String(w.level) === levelFilter;
+    return matchDept && matchLevel;
+  });
+}
+
+export function setMorphemeLevel(level) {
+  appState.morphemeLevelFilter = String(level || 'all');
+  morphemeRandomHistory = [];
+  const list = getFilteredMorphemeWords();
+  if (list.length > 0 && !list.some((w) => w.id === appState.selectedWordId)) {
+    const picked = appState.morphemeRandomMode
+      ? list[Math.floor(Math.random() * list.length)]
+      : list[0];
+    appState.selectedWordId = picked.id;
+    appState.selectedMorphemeIdx = 0;
+  }
+  saveLocalUIState();
+  renderMorphemeStage();
 }
 
 export function pickRandomMorphemeWord(silent = false) {
@@ -381,6 +410,33 @@ export function renderMorphemeStage() {
   appState.selectedWordId = word.id;
   const wordIdx = list.findIndex((w) => w.id === word.id);
 
+  // 自動記錄「已讀過」軌跡（與「真正學會」清楚區隔）
+  markWordViewed(word.id);
+
+  // Level Filter Chips (Lv.1 / Lv.2 / Lv.3)
+  const levelChipsEl = document.getElementById('morpheme-level-chips');
+  if (levelChipsEl) {
+    const curLv = String(appState.morphemeLevelFilter || 'all');
+    const lvOptions = [
+      { id: 'all', label: `全部程度 (${VOCAB_BANK.length})` },
+      { id: '1', label: `Lv.1 基礎 (${VOCAB_BANK.filter((w) => w.level === 1).length})` },
+      { id: '2', label: `Lv.2 專科 (${VOCAB_BANK.filter((w) => w.level === 2).length})` },
+      { id: '3', label: `Lv.3 進階 (${VOCAB_BANK.filter((w) => w.level === 3).length})` }
+    ];
+    levelChipsEl.innerHTML = lvOptions
+      .map(
+        (opt) => `
+          <button onclick="setMorphemeLevel('${opt.id}')"
+            class="px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+              curLv === opt.id
+                ? 'bg-teal-600 text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+            }">${opt.label}</button>
+        `
+      )
+      .join('');
+  }
+
   // Update Random Mode Toggle Button
   const rndBtn = document.getElementById('btn-morpheme-random-toggle');
   const rndLabel = document.getElementById('morpheme-random-label');
@@ -414,16 +470,40 @@ export function renderMorphemeStage() {
     )
     .join('');
 
-  // Meta & Mastered Toggle
+  // Meta, Level & Three-Stage Verification Status
   const isMastered = appState.masteredIds.includes(word.id);
+  const st = getWordLearningStatus(word.id);
+  const lvMeta = LEVEL_META[word.level] || LEVEL_META[1];
+
   document.getElementById('stage-dept').textContent = word.department;
   document.getElementById('stage-index-label').textContent = `${wordIdx + 1} / ${list.length}`;
+
+  const stageLevelEl = document.getElementById('stage-level');
+  if (stageLevelEl) {
+    stageLevelEl.textContent = lvMeta.label;
+    stageLevelEl.className = `px-2.5 py-1 rounded-lg border text-xs font-bold ${lvMeta.badgeCls}`;
+  }
+
+  const verifyEl = document.getElementById('stage-verify-status');
+  if (verifyEl) {
+    if (st.verified) {
+      verifyEl.innerHTML = `
+        <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold">🎓 真正學會（雙軌已驗證）</span>
+      `;
+    } else {
+      verifyEl.innerHTML = `
+        <span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold">📖 已讀過</span>
+        <span class="px-2 py-1 rounded-lg text-[11px] font-bold ${st.wordPassed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-50 text-slate-400 border border-slate-200'}">字根題 ${st.wordPassed ? '✓' : '○'}</span>
+        <span class="px-2 py-1 rounded-lg text-[11px] font-bold ${st.contextPassed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-50 text-slate-400 border border-slate-200'}">情境題 ${st.contextPassed ? '✓' : '○'}</span>
+      `;
+    }
+  }
 
   const masterBtn = document.getElementById('btn-stage-master');
   masterBtn.className = isMastered
     ? 'px-3.5 py-2 rounded-xl text-xs font-bold border border-emerald-200 bg-emerald-50 text-emerald-700 transition flex items-center gap-1.5 cursor-pointer'
     : 'px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition flex items-center gap-1.5 cursor-pointer';
-  masterBtn.innerHTML = `<i data-lucide="${isMastered ? 'check-circle-2' : 'check-circle'}" class="w-4 h-4"></i><span>${isMastered ? '已掌握此單字' : '標記掌握 (+10 XP)'}</span>`;
+  masterBtn.innerHTML = `<i data-lucide="${isMastered ? 'check-circle-2' : 'check-circle'}" class="w-4 h-4"></i><span>${isMastered ? '已自評掌握' : '標記掌握 (+10 XP)'}</span>`;
 
   // Word Title, IPA, Chinese
   document.getElementById('stage-term').textContent = word.term;
@@ -503,9 +583,58 @@ export function renderMorphemeStage() {
     </div>
   `;
 
-  // Clinical Tip & Example Sentence
+  // Clinical Tip, Highlighted Example Sentence, Plain-Language Translation & Multi-Audience Scenarios
   document.getElementById('stage-tip').textContent = word.clinicalTip;
-  document.getElementById('stage-example').textContent = word.exampleSentence;
+  document.getElementById('stage-example').innerHTML = highlightTermInSentence(
+    word.exampleSentence,
+    word.term,
+    'highlight'
+  );
+
+  const plainBox = document.getElementById('stage-plain-box');
+  if (plainBox && word.plainTerm) {
+    const safePlainEn = String(word.plainTerm.en || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    plainBox.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-bold text-amber-800 flex items-center gap-1.5">
+          <i data-lucide="message-circle-heart" class="w-3.5 h-3.5"></i>
+          <span>對病人／照顧者白話說法（避免直接拋艱深術語）</span>
+        </div>
+        <button onclick="speakUS('${safePlainEn}', 0.92)" class="text-xs text-amber-700 hover:underline font-semibold flex items-center gap-1 cursor-pointer">
+          <i data-lucide="volume-1" class="w-3.5 h-3.5"></i> 朗讀白話
+        </button>
+      </div>
+      <div class="text-xs sm:text-sm font-bold text-slate-900 mt-1">${escapeHtmlSafe(word.plainTerm.en)}</div>
+      <div class="text-xs text-slate-600">${escapeHtmlSafe(word.plainTerm.zh)}</div>
+    `;
+  }
+
+  const contextBox = document.getElementById('stage-context-list');
+  if (contextBox && Array.isArray(word.contextScenarios)) {
+    const patientScenarios = word.contextScenarios.filter((sc) => sc.audience !== 'handover');
+    contextBox.innerHTML = patientScenarios
+      .map((sc) => {
+        const meta = AUDIENCE_META[sc.audience] || AUDIENCE_META.elderly;
+        const safeEn = String(sc.en || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `
+          <div class="p-3.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="px-2 py-0.5 rounded-md border text-[11px] font-bold ${meta.badgeCls}">${meta.icon} ${meta.label}</span>
+              <div class="flex items-center gap-2">
+                <button onclick="speakUS('${safeEn}', 0.92)" class="text-xs text-teal-600 hover:underline font-semibold flex items-center gap-1 cursor-pointer">
+                  <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> 朗讀
+                </button>
+                <button onclick="speakUS('${safeEn}', 0.68)" class="text-xs text-amber-600 hover:underline font-semibold cursor-pointer">慢速</button>
+              </div>
+            </div>
+            <p class="text-xs sm:text-sm text-slate-800 leading-relaxed font-medium">${highlightTermInSentence(sc.en, word.term, 'highlight')}</p>
+            <p class="text-xs text-slate-500 leading-relaxed">${escapeHtmlSafe(sc.zh)}</p>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
   refreshIcons();
 }
 
@@ -1111,6 +1240,14 @@ export function checkBuilderAnswer() {
   awardXP(totalXp, streakBonus ? `組字挑戰成功 (+${streakBonus} 連勝)` : '組字挑戰成功');
   recordErrorLogAnswer(`bc-${item.id}`, true);
   recordDailyPracticeProgress();
+
+  // 組字挑戰通過同步計入「字根／單字題」驗證軌跡
+  const matchedWord = VOCAB_BANK.find(
+    (w) => w.term.toLowerCase() === String(item.term || '').toLowerCase()
+  );
+  if (matchedWord) {
+    recordWordVerification(matchedWord.id, 'word');
+  }
 
   renderBuilderChallenge();
   renderBuilderSuccessFeedback(item, totalXp, false);

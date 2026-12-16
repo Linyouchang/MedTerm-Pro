@@ -13,6 +13,16 @@ import {
   setCloudOverwriteHandler
 } from './state.js';
 import { showToast, refreshIcons } from './utils.js';
+import {
+  setCloudEhrCases,
+  getCustomEhrCases,
+  saveLocalCustomEhrCases
+} from './data/clinicalData.js';
+
+let _onCasesUpdatedHandler = null;
+export function setCasesUpdatedHandler(fn) {
+  _onCasesUpdatedHandler = fn;
+}
 
 const firebaseConfig = {
   apiKey: 'AIzaSyC3JPZtSGTT6GAG7GsiB2v6RNxWkighYYI',
@@ -276,6 +286,9 @@ export async function initFirebaseCloudSync() {
             markCloudHydrated(user.uid);
             await writeCloudSnapshot(appState, user, false);
           }
+
+          // 3. 同步載入教師建立之雲端互動病歷案例
+          fetchCloudEhrCases();
         } catch (err) {
           console.error('[Firebase] 讀取雲端資料失敗:', err);
           if (!cloudPermissionWarned) {
@@ -291,4 +304,123 @@ export async function initFirebaseCloudSync() {
   } catch (err) {
     console.warn('[Firebase] 離線或無法載入 Firebase SDK，維持本機儲存模式:', err);
   }
+}
+
+// =========================================================================
+// Phase 2 教師端雲端查詢與互動病歷案例管理 API
+// =========================================================================
+
+/**
+ * 教師端讀取 Firestore 學生學習進度（支援依班級代碼篩選）
+ */
+export async function fetchAllStudentsForTeacher(classCodeFilter = 'ALL') {
+  if (!db || !firebaseSdk || !currentUser) {
+    return { ok: false, reason: 'not-signed-in', students: [] };
+  }
+  try {
+    const { collection, getDocs } = firebaseSdk;
+    const snap = await getDocs(collection(db, 'users'));
+    const students = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data() || {};
+      const cls = String(data.classCode || 'NURS114A').toUpperCase();
+      if (classCodeFilter !== 'ALL' && cls !== classCodeFilter) return;
+      students.push({
+        uid: docSnap.id,
+        displayName: data.displayName || data.email?.split('@')[0] || `學生 ${docSnap.id.slice(0, 6)}`,
+        email: data.email || '',
+        role: data.role || 'student',
+        classCode: cls,
+        xp: Number(data.xp) || 0,
+        viewedIds: Array.isArray(data.viewedIds) ? data.viewedIds : [],
+        wordQuizPassedIds: Array.isArray(data.wordQuizPassedIds) ? data.wordQuizPassedIds : [],
+        contextQuizPassedIds: Array.isArray(data.contextQuizPassedIds) ? data.contextQuizPassedIds : [],
+        verifiedIds: Array.isArray(data.verifiedIds) ? data.verifiedIds : [],
+        masteredIds: Array.isArray(data.masteredIds) ? data.masteredIds : [],
+        masteredAbbrIds: Array.isArray(data.masteredAbbrIds) ? data.masteredAbbrIds : [],
+        checkinDates: Array.isArray(data.checkinDates) ? data.checkinDates : [],
+        totalAnswered: Number(data.totalAnswered) || 0,
+        totalCorrect: Number(data.totalCorrect) || 0,
+        errorLog: Array.isArray(data.errorLog) ? data.errorLog : [],
+        updatedAt: data.updatedAt || (data.updatedAtMs ? new Date(data.updatedAtMs).toISOString() : '')
+      });
+    });
+    return { ok: true, reason: '', students };
+  } catch (err) {
+    console.warn('[Firebase] 教師讀取學生清單受限:', err);
+    return { ok: false, reason: err?.code || 'permission-denied', students: [] };
+  }
+}
+
+/**
+ * 讀取 Firestore cases 集合中之教師自訂模擬病歷
+ */
+export async function fetchCloudEhrCases() {
+  if (!db || !firebaseSdk) return [];
+  try {
+    const { collection, getDocs } = firebaseSdk;
+    const snap = await getDocs(collection(db, 'cases'));
+    const cases = [];
+    snap.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (d && d.title && Array.isArray(d.sections)) {
+        cases.push({ ...d, id: docSnap.id, isBuiltin: false });
+      }
+    });
+    setCloudEhrCases(cases);
+    if (typeof _onCasesUpdatedHandler === 'function') _onCasesUpdatedHandler();
+    return cases;
+  } catch (err) {
+    console.warn('[Firebase] 讀取雲端模擬病歷略過:', err?.code || err?.message);
+    return [];
+  }
+}
+
+/**
+ * 儲存教師新增之互動式模擬病歷（同時備份於本機並於登入時寫入 Firestore cases/{id}）
+ */
+export async function saveCloudEhrCase(caseObj) {
+  if (!caseObj || !caseObj.id) return { ok: false, syncedCloud: false };
+
+  const localList = getCustomEhrCases().filter((c) => c.id !== caseObj.id);
+  localList.push({ ...caseObj, isBuiltin: false });
+  saveLocalCustomEhrCases(localList);
+
+  let syncedCloud = false;
+  if (db && firebaseSdk && currentUser) {
+    try {
+      const { doc, setDoc } = firebaseSdk;
+      await setDoc(doc(db, 'cases', caseObj.id), {
+        ...caseObj,
+        createdBy: currentUser.email || currentUser.uid,
+        updatedAt: new Date().toISOString()
+      });
+      syncedCloud = true;
+      await fetchCloudEhrCases();
+    } catch (err) {
+      console.warn('[Firebase] 雲端儲存病歷案例失敗，已改存於本機:', err);
+    }
+  }
+
+  if (typeof _onCasesUpdatedHandler === 'function') _onCasesUpdatedHandler();
+  return { ok: true, syncedCloud };
+}
+
+/**
+ * 刪除教師自訂之模擬病歷
+ */
+export async function deleteCloudEhrCase(caseId) {
+  const nextLocal = getCustomEhrCases().filter((c) => c.id !== caseId);
+  saveLocalCustomEhrCases(nextLocal);
+
+  if (db && firebaseSdk && currentUser && typeof firebaseSdk.deleteDoc === 'function') {
+    try {
+      const { doc, deleteDoc } = firebaseSdk;
+      await deleteDoc(doc(db, 'cases', caseId));
+      await fetchCloudEhrCases();
+    } catch (err) {
+      console.warn('[Firebase] 雲端刪除病歷略過:', err);
+    }
+  }
+  if (typeof _onCasesUpdatedHandler === 'function') _onCasesUpdatedHandler();
 }

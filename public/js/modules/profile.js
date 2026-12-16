@@ -2,7 +2,7 @@
 // 功能模組 5：成就檔案 (帳號歸屬、等級進度、簽到月曆、專科魔王挑戰、徽章牆與重置)
 // =========================================================================
 
-import { VOCAB_BANK, DEPARTMENTS } from '../data/vocabData.js';
+import { VOCAB_BANK, DEPARTMENTS, LEVEL_META } from '../data/vocabData.js';
 import { ABBR_BANK } from '../data/clinicalData.js';
 import {
   appState,
@@ -14,7 +14,14 @@ import {
   checkBadgeUnlocks,
   awardXP,
   addErrorLog,
-  recordErrorLogAnswer
+  recordErrorLogAnswer,
+  recordWordVerification,
+  getLearningMetrics,
+  setUserClassCode,
+  activateTeacherRole,
+  switchToStudentRole,
+  TEACHER_ACCESS_CODE,
+  requestTabSwitch
 } from '../state.js';
 import { shuffle, openModal, closeModal, showToast, refreshIcons } from '../utils.js';
 
@@ -97,13 +104,176 @@ export function renderProfileModule() {
   document.getElementById('profile-next-level-hint').textContent = `距離下一等級還需 ${Math.max(0, lv.nextMin - appState.xp)} XP`;
 
   document.getElementById('profile-stat-streak').textContent = `${streak} 天`;
-  document.getElementById('profile-stat-mastered').textContent = `${appState.masteredIds.length}/${VOCAB_BANK.length}`;
+  document.getElementById('profile-stat-mastered').textContent = `${appState.verifiedIds.length}/${VOCAB_BANK.length}`;
   document.getElementById('profile-stat-abbr').textContent = `${appState.masteredAbbrIds.length}/${ABBR_BANK.length}`;
   document.getElementById('profile-stat-accuracy').textContent = accText;
 
+  renderVerificationAndLevelCard();
+  renderRoleAndClassCard();
   renderMonthlyCalendar();
   renderDepartmentTracks();
   renderBadgesWall();
+  refreshIcons();
+}
+
+function renderVerificationAndLevelCard() {
+  const el = document.getElementById('profile-verification-card');
+  if (!el) return;
+  const m = getLearningMetrics();
+  const viewedPct = m.totalVocab > 0 ? Math.round((m.viewedCount / m.totalVocab) * 100) : 0;
+  const verifiedPct = m.totalVocab > 0 ? Math.round((m.verifiedCount / m.totalVocab) * 100) : 0;
+
+  const levelRows = [1, 2, 3]
+    .map((lvNum) => {
+      const meta = LEVEL_META[lvNum];
+      const st = m.levelStats[lvNum];
+      const vPct = st.total > 0 ? Math.round((st.viewed / st.total) * 100) : 0;
+      const okPct = st.total > 0 ? Math.round((st.verified / st.total) * 100) : 0;
+      return `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md border text-[11px] font-extrabold ${meta.badgeCls}">${meta.label}</span>
+              <span class="text-[11px] text-slate-400 hidden sm:inline">${meta.desc}</span>
+            </div>
+            <div class="text-xs font-bold text-slate-700 shrink-0">
+              <span class="text-sky-600">讀過 ${st.viewed}</span> · <span class="text-emerald-700">學會 ${st.verified}</span> / ${st.total}
+            </div>
+          </div>
+          <div class="relative w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div class="absolute inset-y-0 left-0 bg-sky-300 rounded-full transition-all" style="width: ${vPct}%"></div>
+            <div class="absolute inset-y-0 left-0 bg-emerald-600 rounded-full transition-all" style="width: ${okPct}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  el.innerHTML = `
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div>
+        <h2 class="font-bold text-base text-slate-900">📖「讀過」vs. 🎓「真正學會」雙軌學習檢核</h2>
+        <p class="text-xs text-slate-500 mt-0.5">每個單字須同時通過「字根／單字題」與「情境應用題」各 1 次，才會正式認證為「真正學會」</p>
+      </div>
+      <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-extrabold self-start sm:self-center">
+        讀過 → 學會轉化率：${m.verifyRate}%
+      </span>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200/70">
+        <div class="text-xs font-semibold text-sky-700">📖 已讀過詞數</div>
+        <div class="text-2xl font-extrabold text-sky-900 mt-0.5">${m.viewedCount}</div>
+        <div class="text-[11px] text-sky-600/80">佔全庫 ${viewedPct}%</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
+        <div class="text-xs font-semibold text-amber-800">⏳ 驗證進行中 (1/2)</div>
+        <div class="text-2xl font-extrabold text-amber-900 mt-0.5">${m.inProgressCount}</div>
+        <div class="text-[11px] text-amber-700/80">字根通過 ${m.wordPassedCount} · 情境通過 ${m.contextPassedCount}</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80">
+        <div class="text-xs font-semibold text-emerald-800">🎓 真正學會詞數</div>
+        <div class="text-2xl font-extrabold text-emerald-900 mt-0.5">${m.verifiedCount}</div>
+        <div class="text-[11px] text-emerald-700/80">佔全庫 ${verifiedPct}%（雙軌認證）</div>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+        <div class="text-xs font-semibold text-slate-600">尚未探索詞數</div>
+        <div class="text-2xl font-extrabold text-slate-800 mt-0.5">${m.unreadCount}</div>
+        <div class="text-[11px] text-slate-400">共 ${m.totalVocab} 個專科術語</div>
+      </div>
+    </div>
+
+    <div class="space-y-2.5 pt-1">
+      <div class="flex items-center justify-between text-xs font-bold text-slate-700">
+        <span>大學部分級學習進度（Level 1 → Level 3）</span>
+        <div class="flex items-center gap-3 text-[11px] font-semibold">
+          <span class="inline-flex items-center gap-1 text-sky-600"><span class="w-2.5 h-2.5 rounded-full bg-sky-300"></span>已讀過</span>
+          <span class="inline-flex items-center gap-1 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span>真正學會</span>
+        </div>
+      </div>
+      ${levelRows}
+    </div>
+  `;
+}
+
+function renderRoleAndClassCard() {
+  const el = document.getElementById('profile-role-card');
+  if (!el) return;
+  const isTeacher = appState.role === 'teacher';
+
+  el.innerHTML = `
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="space-y-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 class="font-bold text-base text-slate-900">🏫 班級歸屬與師生端角色設定</h2>
+          <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold ${
+            isTeacher
+              ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+              : 'bg-teal-50 text-teal-700 border border-teal-200'
+          }">${isTeacher ? '👩‍🏫 教師端模式' : '🎓 學生端模式'}</span>
+        </div>
+        <p class="text-xs text-slate-500">學生填寫所屬班級代碼後，學習進度將自動彙整至教師後台；教師輸入授權碼即可解鎖「教師後台」管理介面。</p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div class="flex items-center gap-1.5">
+          <input type="text" id="input-class-code" value="${escapeHtmlBasic(appState.classCode || 'NURS114A')}"
+            placeholder="班級代碼（如 NURS114A）"
+            class="w-36 px-3 py-2 text-xs font-mono font-bold uppercase rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
+          <button onclick="saveClassCodeFromProfile()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer shrink-0">
+            儲存班級
+          </button>
+        </div>
+
+        ${
+          isTeacher
+            ? `
+              <div class="flex items-center gap-2">
+                <button onclick="switchTab('teacher')" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
+                  開啟教師後台 →
+                </button>
+                <button onclick="handleSwitchToStudent()" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-semibold transition cursor-pointer shrink-0">
+                  切回學生端
+                </button>
+              </div>
+            `
+            : `
+              <div class="flex items-center gap-1.5">
+                <input type="password" id="input-teacher-code" placeholder="教師授權碼"
+                  class="w-36 px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500" />
+                <button onclick="handleActivateTeacher()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
+                  切換教師端
+                </button>
+              </div>
+            `
+        }
+      </div>
+    </div>
+    ${
+      !isTeacher
+        ? `<div class="mt-2 text-[11px] text-slate-400">💡 展示／測試提示：教師授權碼為 <code class="font-mono font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">${TEACHER_ACCESS_CODE}</code>（正式上線後亦可在 Firestore 直接為教師帳號設定 <code>role: "teacher"</code>）。</div>`
+        : ''
+    }
+  `;
+}
+
+export function saveClassCodeFromProfile() {
+  const val = document.getElementById('input-class-code')?.value || '';
+  if (setUserClassCode(val)) {
+    renderProfileModule();
+  }
+}
+
+export function handleActivateTeacher() {
+  const val = document.getElementById('input-teacher-code')?.value || '';
+  if (activateTeacherRole(val)) {
+    requestTabSwitch('teacher');
+  }
+}
+
+export function handleSwitchToStudent() {
+  switchToStudentRole();
+  renderProfileModule();
 }
 
 function renderMonthlyCalendar() {
@@ -216,6 +386,7 @@ export function resolveBoss(dept, wordId, pick, ans) {
 
     const bossXp = (firstClear ? 100 : 15) + (newlyMastered ? 10 : 0);
     awardXP(bossXp, firstClear ? `首次通過${dept}魔王挑戰` : `複習通過${dept}魔王挑戰`);
+    recordWordVerification(wordId, 'word');
     recordErrorLogAnswer(`w-${wordId}`, true);
     renderProfileModule();
   } else {

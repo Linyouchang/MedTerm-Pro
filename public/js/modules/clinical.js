@@ -6,7 +6,8 @@ import {
   ABBR_BANK,
   ABBR_CATEGORIES,
   ROLEPLAY_SCENARIOS,
-  EHR_CASES
+  EHR_CASES,
+  getAllEhrCases
 } from '../data/clinicalData.js';
 import {
   appState,
@@ -20,7 +21,16 @@ import {
   recordErrorLogAnswer,
   requestTabSwitch
 } from '../state.js';
-import { shuffle, escapeRegExp, openModal, refreshIcons } from '../utils.js';
+import {
+  shuffle,
+  escapeRegExp,
+  openModal,
+  refreshIcons,
+  speakUS,
+  stopSpeech,
+  splitIntoSentences,
+  speakParagraphSequence
+} from '../utils.js';
 
 let abbrMode = 'bank'; // 'bank' | 'setup' | 'quiz' | 'summary'
 const aqConfig = { scope: '全部', type: 'mixed', count: 10 };
@@ -40,6 +50,89 @@ let activeEhrId = EHR_CASES[0]?.id || 'ehr-im';
 let showEhrZh = false;
 let ehrQuizSessions = {};
 let cachedEhrTokenizer = null;
+let ehrSpeakingKey = null; // e.g. 'sec-0' | 'plain'
+let ehrActiveSentenceId = null;
+
+function clearEhrSentenceHighlights() {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.ehr-sentence-active').forEach((el) => {
+    el.classList.remove('ehr-sentence-active');
+  });
+  ehrActiveSentenceId = null;
+}
+
+export function stopEhrReading() {
+  stopSpeech();
+  ehrSpeakingKey = null;
+  clearEhrSentenceHighlights();
+  if (appState.activeTab === 'clinical' && appState.clinicalSub === 'ehr') {
+    renderEhrView();
+    refreshIcons();
+  }
+}
+
+export function speakEhrSection(caseId, secIdx, rate = 0.92) {
+  const allCases = getAllEhrCases();
+  const c = allCases.find((x) => x.id === caseId);
+  const sec = c && c.sections[secIdx];
+  if (!sec) return;
+
+  const sentences = splitIntoSentences(sec.en);
+  ehrSpeakingKey = `sec-${secIdx}`;
+  renderEhrView();
+  refreshIcons();
+
+  speakParagraphSequence(sentences, {
+    rate,
+    onSentenceStart: (sIdx) => {
+      clearEhrSentenceHighlights();
+      const el = document.getElementById(`ehr-sent-${secIdx}-${sIdx}`);
+      if (el) {
+        el.classList.add('ehr-sentence-active');
+        ehrActiveSentenceId = el.id;
+      }
+    },
+    onEnd: () => {
+      ehrSpeakingKey = null;
+      clearEhrSentenceHighlights();
+      if (appState.activeTab === 'clinical' && appState.clinicalSub === 'ehr') {
+        renderEhrView();
+        refreshIcons();
+      }
+    }
+  });
+}
+
+export function speakEhrPlainEducation(caseId, rate = 0.92) {
+  const allCases = getAllEhrCases();
+  const c = allCases.find((x) => x.id === caseId);
+  if (!c?.plainEducation?.en) return;
+
+  const sentences = splitIntoSentences(c.plainEducation.en);
+  ehrSpeakingKey = 'plain';
+  renderEhrView();
+  refreshIcons();
+
+  speakParagraphSequence(sentences, {
+    rate,
+    onSentenceStart: (sIdx) => {
+      clearEhrSentenceHighlights();
+      const el = document.getElementById(`ehr-plain-sent-${sIdx}`);
+      if (el) {
+        el.classList.add('ehr-sentence-active');
+        ehrActiveSentenceId = el.id;
+      }
+    },
+    onEnd: () => {
+      ehrSpeakingKey = null;
+      clearEhrSentenceHighlights();
+      if (appState.activeTab === 'clinical' && appState.clinicalSub === 'ehr') {
+        renderEhrView();
+        refreshIcons();
+      }
+    }
+  });
+}
 
 function escapeHtml(str) {
   return String(str || '')
@@ -785,7 +878,10 @@ function getOrCreateEhrQuizSession(caseObj) {
 }
 
 export function selectEhrCase(caseId) {
-  if (EHR_CASES.some((c) => c.id === caseId)) {
+  const allCases = getAllEhrCases();
+  if (allCases.some((c) => c.id === caseId)) {
+    stopSpeech();
+    ehrSpeakingKey = null;
     activeEhrId = caseId;
     renderEhrView();
     refreshIcons();
@@ -858,7 +954,7 @@ export function openEhrAbbrModal(abbrId, matchedToken = '') {
 }
 
 export function submitEhrQuizAns(caseId, qIdx, optIdx) {
-  const caseObj = EHR_CASES.find((c) => c.id === caseId);
+  const caseObj = getAllEhrCases().find((c) => c.id === caseId);
   if (!caseObj) return;
 
   const session = getOrCreateEhrQuizSession(caseObj);
@@ -899,7 +995,13 @@ function renderEhrView() {
   const container = document.getElementById('clinical-panel-ehr');
   if (!container) return;
 
-  const currentCase = EHR_CASES.find((c) => c.id === activeEhrId) || EHR_CASES[0];
+  const allCases = getAllEhrCases();
+  const countBadge = document.getElementById('csub-ehr-count');
+  if (countBadge) countBadge.textContent = String(allCases.length);
+
+  const currentCase = allCases.find((c) => c.id === activeEhrId) || allCases[0];
+  if (!currentCase) return;
+  activeEhrId = currentCase.id;
   const session = getOrCreateEhrQuizSession(currentCase);
 
   const answeredEntries = Object.values(session.answers);
@@ -907,13 +1009,13 @@ function renderEhrView() {
   const correctCount = answeredEntries.filter((x) => x.ok).length;
   const earnedCaseXp = correctCount * 15;
 
-  const selectorHtml = EHR_CASES.map((c) => {
-    const cSess = ehrQuizSessions[c.id];
-    const cDone =
-      cSess && Object.keys(cSess.answers).length === c.questions.length;
-    const isActive = c.id === currentCase.id;
+  const selectorHtml = allCases
+    .map((c) => {
+      const cSess = ehrQuizSessions[c.id];
+      const cDone = cSess && Object.keys(cSess.answers).length === (c.questions || []).length;
+      const isActive = c.id === currentCase.id;
 
-    return `
+      return `
       <button type="button" onclick="selectEhrCase('${c.id}')"
         class="text-left p-4 rounded-2xl border transition cursor-pointer ${
           isActive
@@ -921,24 +1023,39 @@ function renderEhrView() {
             : 'bg-white border-slate-200/80 hover:border-slate-300'
         }">
         <div class="flex items-center justify-between gap-2">
-          <span class="px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${c.badgeColor}">${escapeHtml(c.dept)}</span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${c.badgeColor || 'bg-teal-50 text-teal-700 border-teal-200'}">${escapeHtml(c.dept)}</span>
+            ${!c.isBuiltin ? '<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">教師案例</span>' : ''}
+          </div>
           ${
             cDone
               ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ 已作答</span>'
-              : `<span class="text-[10px] font-semibold text-slate-400">${c.questions.length} 題情境題</span>`
+              : `<span class="text-[10px] font-semibold text-slate-400">${(c.questions || []).length} 題情境題</span>`
           }
         </div>
         <div class="font-bold text-sm text-slate-900 mt-2 line-clamp-1">${escapeHtml(c.title)}</div>
         <div class="text-[11px] font-mono text-slate-400 mt-0.5 truncate">${escapeHtml(c.patientInfo)}</div>
       </button>
     `;
-  }).join('');
+    })
+    .join('');
 
   let totalTagHits = 0;
   const sectionsHtml = currentCase.sections
-    .map((sec) => {
-      const rendered = renderInteractiveEhrParagraph(sec.en);
-      totalTagHits += rendered.count;
+    .map((sec, secIdx) => {
+      const sentences = splitIntoSentences(sec.en);
+      const isPlayingThis = ehrSpeakingKey === `sec-${secIdx}`;
+
+      const renderedSentencesHtml = sentences
+        .map((sent, sIdx) => {
+          const rendered = renderInteractiveEhrParagraph(sent);
+          totalTagHits += rendered.count;
+          const sentId = `ehr-sent-${secIdx}-${sIdx}`;
+          const activeCls = ehrActiveSentenceId === sentId ? ' ehr-sentence-active' : '';
+          return `<span id="${sentId}" class="ehr-sentence-span${activeCls}">${rendered.html}</span> `;
+        })
+        .join('');
+
       return `
         <div class="p-4 sm:p-5 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/70">
@@ -946,13 +1063,24 @@ function renderEhrView() {
               <i data-lucide="file-text" class="w-4 h-4 text-teal-600"></i>
               <span>${escapeHtml(sec.heading)}</span>
             </h3>
-            <button type="button" onclick="${makeSpeakCall(sec.en, 0.9)}"
-              class="px-2.5 py-1 rounded-lg bg-white hover:bg-teal-50 border border-slate-200 text-[11px] font-bold text-slate-600 hover:text-teal-700 flex items-center gap-1 transition cursor-pointer">
-              <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> 朗讀段落
-            </button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="speakEhrSection('${currentCase.id}', ${secIdx}, 0.95)"
+                class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer">
+                <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> 逐句朗讀 1.0x
+              </button>
+              <button type="button" onclick="speakEhrSection('${currentCase.id}', ${secIdx}, 0.65)"
+                class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-[11px] font-bold text-amber-700 flex items-center gap-1 transition cursor-pointer">
+                <i data-lucide="gauge" class="w-3.5 h-3.5"></i> 慢速 0.65x
+              </button>
+              ${
+                isPlayingThis
+                  ? `<button type="button" onclick="stopEhrReading()" class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"><i data-lucide="square" class="w-3 h-3"></i> 停止</button>`
+                  : ''
+              }
+            </div>
           </div>
-          <div class="font-mono text-xs sm:text-sm text-slate-900 leading-7">
-            ${rendered.html}
+          <div class="font-mono text-xs sm:text-sm text-slate-900 leading-8">
+            ${renderedSentencesHtml}
           </div>
           ${
             showEhrZh
@@ -968,6 +1096,52 @@ function renderEhrView() {
       `;
     })
     .join('');
+
+  // 對病人／家屬的白話衛教版區塊（支援逐句高亮朗讀）
+  let plainEducationHtml = '';
+  if (currentCase.plainEducation && currentCase.plainEducation.en) {
+    const plainSentences = splitIntoSentences(currentCase.plainEducation.en);
+    const isPlayingPlain = ehrSpeakingKey === 'plain';
+    const plainBody = plainSentences
+      .map((s, sIdx) => {
+        const sentId = `ehr-plain-sent-${sIdx}`;
+        const activeCls = ehrActiveSentenceId === sentId ? ' ehr-sentence-active' : '';
+        return `<span id="${sentId}" class="ehr-sentence-span${activeCls}">${escapeHtml(s)}</span> `;
+      })
+      .join('');
+
+    plainEducationHtml = `
+      <div class="p-4 sm:p-5 rounded-2xl bg-amber-50/60 border border-amber-200/80 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-amber-200/60">
+          <div class="space-y-0.5">
+            <h3 class="text-xs sm:text-sm font-extrabold text-amber-950">${escapeHtml(currentCase.plainEducation.heading || '💬 給病人／家屬的白話衛教版')}</h3>
+            <p class="text-[11px] text-amber-800/80">臨床溝通對照：面對病人與照顧者時，將上方專業病歷轉譯為溫暖易懂的白話英語</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="speakEhrPlainEducation('${currentCase.id}', 0.92)"
+              class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer">
+              <i data-lucide="volume-2" class="w-3.5 h-3.5"></i> 朗讀衛教 1.0x
+            </button>
+            <button type="button" onclick="speakEhrPlainEducation('${currentCase.id}', 0.68)"
+              class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-200 text-[11px] font-bold text-amber-800 transition cursor-pointer">
+              慢速 0.68x
+            </button>
+            ${
+              isPlayingPlain
+                ? `<button type="button" onclick="stopEhrReading()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer">⏹ 停止</button>`
+                : ''
+            }
+          </div>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-800 leading-7 font-medium">${plainBody}</p>
+        ${
+          currentCase.plainEducation.zh
+            ? `<p class="text-xs text-slate-600 bg-white/80 rounded-xl p-3 border border-amber-100 leading-relaxed">${escapeHtml(currentCase.plainEducation.zh)}</p>`
+            : ''
+        }
+      </div>
+    `;
+  }
 
   const questionsHtml = session.questions
     .map((q, qIdx) => {
@@ -1076,6 +1250,12 @@ function renderEhrView() {
 
         <div class="space-y-4">
           ${sectionsHtml}
+          ${plainEducationHtml}
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-400">
+          <span>資料來源：${escapeHtml(currentCase.source || 'AI 模擬編寫 · 待教師複核')}</span>
+          <span>授權狀態：${escapeHtml(currentCase.copyrightStatus || '教學模擬（無個資）')}</span>
         </div>
       </div>
     </div>

@@ -19,6 +19,7 @@ export const EBBINGHAUS_STAGES = [
 ];
 
 export const ERROR_REMOVE_STREAK_TARGET = 2; // 需連續答對 2 次才移出錯題本
+export const TEACHER_ACCESS_CODE = 'MEDTERM-TEACHER-2026'; // 教師授權碼（亦可在 Firestore 直接設定 role: "teacher"）
 
 function loadCachedActiveUser() {
   try {
@@ -198,7 +199,8 @@ export const BADGES = [
   { id: 'b-abbr', icon: '📋', title: '縮寫達人', desc: '掌握 10 組以上臨床縮寫或完成縮寫實戰測驗', check: (s) => s.masteredAbbrIds.length >= 10 || s.abbrQuizzesCompleted >= 1 },
   { id: 'b-vocab10', icon: '⚔️', title: '十詞斬', desc: '累計掌握 10 個以上核心醫學術語', check: (s) => s.masteredIds.length >= 10 },
   { id: 'b-er', icon: '🚑', title: '急重症先鋒', desc: '通過「急重症」專科魔王挑戰', check: (s) => s.clearedDepts.includes('急重症') },
-  { id: 'b-comm', icon: '💬', title: '護病溝通師', desc: '完成任一臨床對話角色扮演情境', check: (s) => s.completedRoleplays.length >= 1 }
+  { id: 'b-comm', icon: '💬', title: '護病溝通師', desc: '完成任一臨床對話角色扮演情境', check: (s) => s.completedRoleplays.length >= 1 },
+  { id: 'b-verified5', icon: '🎓', title: '真才實學', desc: '同時通過字根單字題與情境應用題，真正學會 5 個醫學術語', check: (s) => (s.verifiedIds || []).length >= 5 }
 ];
 
 export function buildInitialState() {
@@ -208,13 +210,21 @@ export function buildInitialState() {
     clinicalSub: 'abbr',
     selectedWordId: 'gastroenteritis',
     morphemeDeptFilter: '全部',
+    morphemeLevelFilter: 'all',
     morphemeRandomMode: true,
     selectedMorphemeIdx: 0,
     vocabDeptFilter: '全部',
+    vocabLevelFilter: 'all',
     vocabMasteryFilter: 'all',
     abbrCategoryFilter: '全部',
+    role: 'student',
+    classCode: 'NURS114A',
     xp: 0,
     masteredIds: [],
+    viewedIds: [],
+    wordQuizPassedIds: [],
+    contextQuizPassedIds: [],
+    verifiedIds: [],
     masteredAbbrIds: [],
     builderSolvedIds: [],
     builderSolvedCount: 0,
@@ -262,6 +272,38 @@ function normalizeStateObject(rawObj) {
     Array.isArray(arr) ? Array.from(new Set(arr.filter((x) => typeof x === 'string'))) : [];
 
   merged.masteredIds = toUniqueStrArr(merged.masteredIds);
+  merged.viewedIds = toUniqueStrArr(merged.viewedIds);
+  merged.wordQuizPassedIds = toUniqueStrArr(merged.wordQuizPassedIds);
+  merged.contextQuizPassedIds = toUniqueStrArr(merged.contextQuizPassedIds);
+  merged.verifiedIds = toUniqueStrArr(merged.verifiedIds);
+
+  // 確保雙軌皆通過的單字一定在 verifiedIds，且已驗證或已掌握的單字自動歸入 viewedIds
+  const wordSet = new Set(merged.wordQuizPassedIds);
+  const ctxSet = new Set(merged.contextQuizPassedIds);
+  const verifiedSet = new Set(merged.verifiedIds);
+  wordSet.forEach((id) => {
+    if (ctxSet.has(id)) verifiedSet.add(id);
+  });
+  merged.verifiedIds = Array.from(verifiedSet);
+
+  const viewedSet = new Set([
+    ...merged.viewedIds,
+    ...merged.masteredIds,
+    ...merged.wordQuizPassedIds,
+    ...merged.contextQuizPassedIds,
+    ...merged.verifiedIds
+  ]);
+  merged.viewedIds = Array.from(viewedSet);
+
+  merged.role = merged.role === 'teacher' ? 'teacher' : 'student';
+  merged.classCode = String(merged.classCode || 'NURS114A').trim().toUpperCase() || 'NURS114A';
+  merged.morphemeLevelFilter = ['all', '1', '2', '3'].includes(String(merged.morphemeLevelFilter))
+    ? String(merged.morphemeLevelFilter)
+    : 'all';
+  merged.vocabLevelFilter = ['all', '1', '2', '3'].includes(String(merged.vocabLevelFilter))
+    ? String(merged.vocabLevelFilter)
+    : 'all';
+
   merged.masteredAbbrIds = toUniqueStrArr(merged.masteredAbbrIds);
   merged.builderSolvedIds = toUniqueStrArr(merged.builderSolvedIds);
   merged.checkinDates = toUniqueStrArr(merged.checkinDates);
@@ -656,6 +698,178 @@ export function removeErrorLog(id) {
   showToast('已從錯題本移除', 'info');
 }
 
+// =========================================================================
+// 「讀過 (Viewed)」vs.「真正學會 (Verified)」雙軌驗證系統 & 師生角色管理
+// =========================================================================
+
+/**
+ * 記錄學生已瀏覽／讀過某個醫學單字（不浮濫加分，僅忠實記錄學習軌跡）
+ */
+export function markWordViewed(wordId) {
+  if (!wordId) return false;
+  if (!Array.isArray(appState.viewedIds)) appState.viewedIds = [];
+  if (appState.viewedIds.includes(wordId)) return false;
+  appState.viewedIds.push(wordId);
+  saveState();
+  return true;
+}
+
+/**
+ * 記錄雙軌測驗驗證進度：
+ * - track = 'word'：通過字根／單字題
+ * - track = 'context'：通過情境應用題（高亮猜詞／白話轉換）
+ * 當兩者皆至少通過 1 次時，正式晉升為「真正學會 (verifiedIds)」！
+ */
+export function recordWordVerification(wordId, track = 'word') {
+  if (!wordId) return null;
+  if (!Array.isArray(appState.viewedIds)) appState.viewedIds = [];
+  if (!Array.isArray(appState.wordQuizPassedIds)) appState.wordQuizPassedIds = [];
+  if (!Array.isArray(appState.contextQuizPassedIds)) appState.contextQuizPassedIds = [];
+  if (!Array.isArray(appState.verifiedIds)) appState.verifiedIds = [];
+
+  if (!appState.viewedIds.includes(wordId)) appState.viewedIds.push(wordId);
+
+  let trackNewlyPassed = false;
+  if (track === 'word' && !appState.wordQuizPassedIds.includes(wordId)) {
+    appState.wordQuizPassedIds.push(wordId);
+    trackNewlyPassed = true;
+  } else if (track === 'context' && !appState.contextQuizPassedIds.includes(wordId)) {
+    appState.contextQuizPassedIds.push(wordId);
+    trackNewlyPassed = true;
+  }
+
+  const wordPassed = appState.wordQuizPassedIds.includes(wordId);
+  const contextPassed = appState.contextQuizPassedIds.includes(wordId);
+  let justVerified = false;
+
+  if (wordPassed && contextPassed && !appState.verifiedIds.includes(wordId)) {
+    appState.verifiedIds.push(wordId);
+    if (!appState.masteredIds.includes(wordId)) {
+      appState.masteredIds.push(wordId);
+    }
+    justVerified = true;
+    const w = VOCAB_BANK.find((x) => x.id === wordId);
+    awardXP(25, `雙軌驗證「真正學會」${w ? w.term : ''}`);
+    showToast(`🎓 恭喜！您已真正學會「${w ? w.term : wordId}」（字根題＋情境題皆達標）`, 'success');
+  } else if (trackNewlyPassed) {
+    saveState();
+  }
+
+  return {
+    wordPassed,
+    contextPassed,
+    trackNewlyPassed,
+    justVerified,
+    isVerified: appState.verifiedIds.includes(wordId)
+  };
+}
+
+/**
+ * 查詢單字的 3 階學習狀態：'verified' | 'in_progress' | 'viewed' | 'unread'
+ */
+export function getWordLearningStatus(wordId, stateObj = appState) {
+  const s = stateObj || appState;
+  const viewed = Array.isArray(s.viewedIds) && s.viewedIds.includes(wordId);
+  const wordPassed = Array.isArray(s.wordQuizPassedIds) && s.wordQuizPassedIds.includes(wordId);
+  const contextPassed =
+    Array.isArray(s.contextQuizPassedIds) && s.contextQuizPassedIds.includes(wordId);
+  const verified =
+    (Array.isArray(s.verifiedIds) && s.verifiedIds.includes(wordId)) ||
+    (wordPassed && contextPassed);
+  const manualMastered = Array.isArray(s.masteredIds) && s.masteredIds.includes(wordId);
+
+  let status = 'unread';
+  if (verified) status = 'verified';
+  else if (wordPassed || contextPassed) status = 'in_progress';
+  else if (viewed || manualMastered) status = 'viewed';
+
+  return { status, viewed: viewed || verified || manualMastered, wordPassed, contextPassed, verified, manualMastered };
+}
+
+/**
+ * 計算學生整體學習指標（供個人成就檔案與教師後台共用）
+ */
+export function getLearningMetrics(stateObj = appState) {
+  const s = stateObj || appState;
+  const totalVocab = VOCAB_BANK.length;
+  const viewedSet = new Set([
+    ...(Array.isArray(s.viewedIds) ? s.viewedIds : []),
+    ...(Array.isArray(s.masteredIds) ? s.masteredIds : []),
+    ...(Array.isArray(s.verifiedIds) ? s.verifiedIds : [])
+  ]);
+  const verifiedSet = new Set(Array.isArray(s.verifiedIds) ? s.verifiedIds : []);
+  const wordSet = new Set(Array.isArray(s.wordQuizPassedIds) ? s.wordQuizPassedIds : []);
+  const ctxSet = new Set(Array.isArray(s.contextQuizPassedIds) ? s.contextQuizPassedIds : []);
+  wordSet.forEach((id) => {
+    if (ctxSet.has(id)) verifiedSet.add(id);
+  });
+
+  const viewedCount = viewedSet.size;
+  const verifiedCount = verifiedSet.size;
+  let inProgressCount = 0;
+  VOCAB_BANK.forEach((w) => {
+    if (!verifiedSet.has(w.id) && (wordSet.has(w.id) || ctxSet.has(w.id))) {
+      inProgressCount += 1;
+    }
+  });
+  const unreadCount = Math.max(0, totalVocab - viewedCount);
+  const verifyRate = viewedCount > 0 ? Math.round((verifiedCount / viewedCount) * 100) : 0;
+
+  const levelStats = { 1: { total: 0, viewed: 0, verified: 0 }, 2: { total: 0, viewed: 0, verified: 0 }, 3: { total: 0, viewed: 0, verified: 0 } };
+  VOCAB_BANK.forEach((w) => {
+    const lv = levelStats[w.level] || levelStats[1];
+    lv.total += 1;
+    if (viewedSet.has(w.id)) lv.viewed += 1;
+    if (verifiedSet.has(w.id)) lv.verified += 1;
+  });
+
+  return {
+    totalVocab,
+    viewedCount,
+    verifiedCount,
+    inProgressCount,
+    unreadCount,
+    wordPassedCount: wordSet.size,
+    contextPassedCount: ctxSet.size,
+    manualMasteredCount: Array.isArray(s.masteredIds) ? s.masteredIds.length : 0,
+    verifyRate,
+    levelStats
+  };
+}
+
+export function setUserClassCode(code) {
+  const clean = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  if (!clean) {
+    showToast('請輸入有效的班級代碼（如 NURS114A）', 'warning');
+    return false;
+  }
+  appState.classCode = clean;
+  saveState();
+  showToast(`已更新所屬班級為「${clean}」`, 'success');
+  return true;
+}
+
+export function activateTeacherRole(inputCode) {
+  const clean = String(inputCode || '').trim().toUpperCase();
+  if (clean !== TEACHER_ACCESS_CODE) {
+    showToast('教師授權碼不正確，請確認後再試', 'warning');
+    return false;
+  }
+  appState.role = 'teacher';
+  saveState();
+  showToast('🎓 已切換為「教師端」模式，導覽列已解鎖教師管理後台！', 'success');
+  return true;
+}
+
+export function switchToStudentRole() {
+  appState.role = 'student';
+  saveState();
+  if (appState.activeTab === 'teacher') {
+    requestTabSwitch('profile');
+  }
+  showToast('已切換回「學生端」視角', 'info');
+}
+
 export function updateGlobalChrome() {
   if (typeof document === 'undefined') return;
   appState.xp = sanitizeXP(appState.xp);
@@ -763,4 +977,20 @@ export function updateGlobalChrome() {
   if (sDot) sDot.classList.toggle('hidden', checked || dueCount > 0);
   const mDot = document.getElementById('mobile-checkin-dot');
   if (mDot) mDot.classList.toggle('hidden', checked || dueCount > 0);
+
+  // 教師端導覽列顯隱控制（依角色自動切換學生端／教師端）
+  const isTeacher = appState.role === 'teacher';
+  ['nav-desktop-teacher', 'nav-tablet-teacher', 'nav-mobile-teacher'].forEach((navId) => {
+    const el = document.getElementById(navId);
+    if (el) el.classList.toggle('hidden', !isTeacher);
+  });
+  const mobileNav = document.getElementById('mobile-bottom-nav');
+  if (mobileNav) {
+    mobileNav.classList.toggle('grid-cols-7', isTeacher);
+    mobileNav.classList.toggle('grid-cols-6', !isTeacher);
+  }
+  const roleBadge = document.getElementById('header-role-badge');
+  if (roleBadge) {
+    roleBadge.classList.toggle('hidden', !isTeacher);
+  }
 }

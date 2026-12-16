@@ -3,7 +3,7 @@
 // =========================================================================
 
 import { VOCAB_BANK, MORPHEME_CHEATSHEET } from './data/vocabData.js';
-import { ABBR_BANK, EHR_CASES } from './data/clinicalData.js';
+import { ABBR_BANK, getAllEhrCases } from './data/clinicalData.js';
 
 import {
   appState,
@@ -17,18 +17,21 @@ import {
   removeErrorLog,
   getDueErrorCount,
   setTabSwitchHandler,
-  setAccountContextChangeHandler
+  setAccountContextChangeHandler,
+  switchToStudentRole
 } from './state.js';
 
 import {
   initFirebaseCloudSync,
   signInWithGoogle,
   signOutFirebase,
-  syncStateToCloud
+  syncStateToCloud,
+  setCasesUpdatedHandler
 } from './firebase.js';
 
 import {
   speakUS,
+  stopSpeech,
   showToast,
   closeModal,
   initModalBackdrop,
@@ -49,6 +52,7 @@ import {
   pickRandomMorphemeWord,
   renderMorphemeModule,
   setMorphemeDept,
+  setMorphemeLevel,
   selectMorphemeWord,
   navigateWord,
   selectMorphemePart,
@@ -80,9 +84,11 @@ import {
 import {
   renderVocabModule,
   setVocabDept,
+  setVocabLevel,
   setMasteryFilter,
   loadMoreVocab,
   renderVocabList,
+  speakVocabCard,
   toggleMasteredWord
 } from './modules/vocab.js';
 
@@ -104,6 +110,9 @@ import {
   openEhrAbbrModal,
   submitEhrQuizAns,
   resetEhrCaseQuiz,
+  speakEhrSection,
+  speakEhrPlainEducation,
+  stopEhrReading,
   selectRoleplay,
   resetRoleplay,
   pickRoleplayOption,
@@ -118,6 +127,10 @@ import {
   endDailyQuiz,
   submitDailyQuizAns,
   nextDailyQuizQ,
+  toggleSelfQuizBuilder,
+  setSelfQuizOption,
+  launchSelfQuiz,
+  startSingleWordVerifyQuiz,
   startConfusableDuel,
   exitConfusableDuel,
   openConfusableReference,
@@ -130,7 +143,10 @@ import {
   openDeptBoss,
   resolveBoss,
   openResetModal,
-  openResetFinalConfirmModal
+  openResetFinalConfirmModal,
+  saveClassCodeFromProfile,
+  handleActivateTeacher,
+  handleSwitchToStudent
 } from './modules/profile.js';
 
 import {
@@ -146,14 +162,28 @@ import {
   clearRecentDictSearches
 } from './modules/dictionary.js';
 
-const TABS = ['morpheme', 'vocab', 'clinical', 'practice', 'profile', 'dictionary'];
+import {
+  renderTeacherModule,
+  switchTeacherSub,
+  setTeacherDataMode,
+  setTeacherClassFilter,
+  onTeacherSearchInput,
+  refreshTeacherCloudData,
+  exportTeacherReportCsv,
+  handleCreateTeacherEhrCase,
+  handleDeleteTeacherEhrCase
+} from './modules/teacher.js';
+
+const TABS = ['morpheme', 'vocab', 'clinical', 'practice', 'profile', 'dictionary', 'teacher'];
 
 /**
  * 全域分頁切換（同步桌機左側欄、平板頂部導覽、手機底部導覽）
  */
 export function switchTab(tab) {
   if (!TABS.includes(tab)) tab = 'morpheme';
+  if (tab === 'teacher' && appState.role !== 'teacher') tab = 'profile';
   if (tab !== 'practice') stopDuelTimer();
+  if (tab !== 'clinical') stopSpeech();
   appState.activeTab = tab;
   saveLocalUIState();
 
@@ -161,28 +191,31 @@ export function switchTab(tab) {
     const viewEl = document.getElementById(`view-${t}`);
     if (viewEl) viewEl.classList.toggle('hidden', t !== tab);
 
+    const isTeacherHidden = t === 'teacher' && appState.role !== 'teacher';
+
     const dBtn = document.getElementById(`nav-desktop-${t}`);
     if (dBtn) {
-      dBtn.className =
+      dBtn.className = `${isTeacherHidden ? 'hidden ' : ''}w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm ${
         t === tab
-          ? 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold bg-teal-50 text-teal-800 transition cursor-pointer'
-          : 'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 transition cursor-pointer';
+          ? 'font-bold bg-teal-50 text-teal-800'
+          : 'font-semibold text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+      } transition cursor-pointer`;
     }
 
     const tBtn = document.getElementById(`nav-tablet-${t}`);
     if (tBtn) {
-      tBtn.className =
+      tBtn.className = `${isTeacherHidden ? 'hidden ' : ''}px-2.5 py-1.5 rounded-lg text-xs ${
         t === tab
-          ? 'px-2.5 py-1.5 rounded-lg text-xs font-bold bg-teal-50 text-teal-800 transition cursor-pointer inline-flex items-center gap-1'
-          : 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer inline-flex items-center gap-1';
+          ? 'font-bold bg-teal-50 text-teal-800'
+          : 'font-semibold text-slate-600 hover:bg-slate-100'
+      } transition cursor-pointer inline-flex items-center gap-1`;
     }
 
     const mBtn = document.getElementById(`nav-mobile-${t}`);
     if (mBtn) {
-      mBtn.className =
-        t === tab
-          ? 'relative flex flex-col items-center justify-center gap-1 text-[10px] font-bold text-teal-700 cursor-pointer'
-          : 'relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold text-slate-400 hover:text-slate-700 cursor-pointer';
+      mBtn.className = `${isTeacherHidden ? 'hidden ' : ''}relative flex flex-col items-center justify-center gap-1 text-[10px] ${
+        t === tab ? 'font-bold text-teal-700' : 'font-semibold text-slate-400 hover:text-slate-700'
+      } cursor-pointer`;
     }
   });
 
@@ -192,6 +225,7 @@ export function switchTab(tab) {
   if (tab === 'practice') renderPracticeModule();
   if (tab === 'profile') renderProfileModule();
   if (tab === 'dictionary') renderDictionaryModule();
+  if (tab === 'teacher') renderTeacherModule();
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
   refreshIcons();
@@ -213,8 +247,14 @@ export function confirmReset() {
 setTabSwitchHandler(switchTab);
 setAccountContextChangeHandler(() => {
   stopDuelTimer();
+  stopSpeech();
   resetClinicalModuleState();
   resetMorphemeModuleState();
+});
+setCasesUpdatedHandler(() => {
+  syncDatasetCounters();
+  if (appState.activeTab === 'clinical') renderClinicalModule();
+  if (appState.activeTab === 'teacher') renderTeacherModule();
 });
 
 // 掛載 HTML inline 事件處理器至 window 全域命名空間
@@ -245,6 +285,7 @@ if (typeof window !== 'undefined') {
     toggleMorphemeRandomMode,
     pickRandomMorphemeWord,
     setMorphemeDept,
+    setMorphemeLevel,
     selectMorphemeWord,
     navigateWord,
     selectMorphemePart,
@@ -271,9 +312,11 @@ if (typeof window !== 'undefined') {
     jumpToCheatSheetMorpheme,
     // Tab 2: 單字庫
     setVocabDept,
+    setVocabLevel,
     setMasteryFilter,
     loadMoreVocab,
     renderVocabList,
+    speakVocabCard,
     toggleMasteredWord,
     // Tab 3: 臨床縮寫與對話
     switchClinicalSub,
@@ -292,6 +335,9 @@ if (typeof window !== 'undefined') {
     openEhrAbbrModal,
     submitEhrQuizAns,
     resetEhrCaseQuiz,
+    speakEhrSection,
+    speakEhrPlainEducation,
+    stopEhrReading,
     selectRoleplay,
     resetRoleplay,
     pickRoleplayOption,
@@ -301,6 +347,10 @@ if (typeof window !== 'undefined') {
     endDailyQuiz,
     submitDailyQuizAns,
     nextDailyQuizQ,
+    toggleSelfQuizBuilder,
+    setSelfQuizOption,
+    launchSelfQuiz,
+    startSingleWordVerifyQuiz,
     startConfusableDuel,
     exitConfusableDuel,
     openConfusableReference,
@@ -314,6 +364,10 @@ if (typeof window !== 'undefined') {
     // Tab 5: 成就檔案與魔王挑戰
     openDeptBoss,
     resolveBoss,
+    saveClassCodeFromProfile,
+    handleActivateTeacher,
+    handleSwitchToStudent,
+    switchToStudentRole,
     // Tab 6: 醫學字典
     setDictionaryType,
     setDictionaryLetter,
@@ -323,7 +377,17 @@ if (typeof window !== 'undefined') {
     clearDictionarySearch,
     onDictionarySearchInput,
     removeRecentDictSearch,
-    clearRecentDictSearches
+    clearRecentDictSearches,
+    // Tab 7: 教師管理後台
+    renderTeacherModule,
+    switchTeacherSub,
+    setTeacherDataMode,
+    setTeacherClassFilter,
+    onTeacherSearchInput,
+    refreshTeacherCloudData,
+    exportTeacherReportCsv,
+    handleCreateTeacherEhrCase,
+    handleDeleteTeacherEhrCase
   });
 }
 
@@ -345,7 +409,7 @@ function syncDatasetCounters() {
   setTxt('vocab-total-summary', String(vLen));
   setTxt('clinical-subtitle-count', String(aLen));
   setTxt('csub-abbr-count', String(aLen));
-  setTxt('csub-ehr-count', String(EHR_CASES.length));
+  setTxt('csub-ehr-count', String(getAllEhrCases().length));
   setTxt('practice-vocab-count', String(vLen));
   setTxt('practice-abbr-count', String(aLen));
   setTxt('dict-sub-vocab', String(vLen));
