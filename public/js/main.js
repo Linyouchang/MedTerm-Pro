@@ -39,8 +39,19 @@ import {
 } from './utils.js';
 
 import {
+  renderDashboardModule,
+  openLevelInVocab,
+  openLevelSelfQuiz,
+  openQuickEhrReading,
+  openQuickContextPractice,
+  openQuickDailyCheckin,
+  openQuickMistakes
+} from './modules/dashboard.js';
+
+import {
   speakCurrentWord,
   speakExampleSentence,
+  switchStageDetailTab,
   openVocabQuickListModal,
   onVocabModalSearchInput,
   clearVocabModalSearch,
@@ -174,18 +185,32 @@ import {
   handleDeleteTeacherEhrCase
 } from './modules/teacher.js';
 
-const TABS = ['morpheme', 'vocab', 'clinical', 'practice', 'profile', 'dictionary', 'teacher'];
+const TABS = ['dashboard', 'morpheme', 'vocab', 'clinical', 'practice', 'profile', 'dictionary', 'teacher'];
+
+const TAB_TITLES = {
+  dashboard: '學習總覽',
+  morpheme: '字根結構學習',
+  vocab: '醫學單字庫',
+  clinical: '臨床實戰與溝通',
+  practice: '練習與雙軌驗證',
+  profile: '個人學習檔案',
+  dictionary: '醫學綜合字典',
+  teacher: '教師管理後台'
+};
 
 /**
  * 全域分頁切換（同步桌機左側欄、平板頂部導覽、手機底部導覽）
  */
 export function switchTab(tab) {
-  if (!TABS.includes(tab)) tab = 'morpheme';
+  if (!TABS.includes(tab)) tab = 'dashboard';
   if (tab === 'teacher' && appState.role !== 'teacher') tab = 'profile';
   if (tab !== 'practice') stopDuelTimer();
   if (tab !== 'clinical') stopSpeech();
   appState.activeTab = tab;
   saveLocalUIState();
+
+  const pageTitleEl = document.getElementById('header-page-title');
+  if (pageTitleEl) pageTitleEl.textContent = TAB_TITLES[tab] || '學習總覽';
 
   TABS.forEach((t) => {
     const viewEl = document.getElementById(`view-${t}`);
@@ -195,10 +220,10 @@ export function switchTab(tab) {
 
     const dBtn = document.getElementById(`nav-desktop-${t}`);
     if (dBtn) {
-      dBtn.className = `${isTeacherHidden ? 'hidden ' : ''}w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm ${
+      dBtn.className = `${isTeacherHidden ? 'hidden ' : ''}w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm ${
         t === tab
-          ? 'font-bold bg-teal-50 text-teal-800'
-          : 'font-semibold text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+          ? 'font-bold bg-teal-50/90 text-teal-800'
+          : 'font-medium text-slate-600 hover:bg-slate-100/70 hover:text-slate-900'
       } transition cursor-pointer`;
     }
 
@@ -207,18 +232,19 @@ export function switchTab(tab) {
       tBtn.className = `${isTeacherHidden ? 'hidden ' : ''}px-2.5 py-1.5 rounded-lg text-xs ${
         t === tab
           ? 'font-bold bg-teal-50 text-teal-800'
-          : 'font-semibold text-slate-600 hover:bg-slate-100'
+          : 'font-medium text-slate-600 hover:bg-slate-100'
       } transition cursor-pointer inline-flex items-center gap-1`;
     }
 
     const mBtn = document.getElementById(`nav-mobile-${t}`);
     if (mBtn) {
-      mBtn.className = `${isTeacherHidden ? 'hidden ' : ''}relative flex flex-col items-center justify-center gap-1 text-[10px] ${
-        t === tab ? 'font-bold text-teal-700' : 'font-semibold text-slate-400 hover:text-slate-700'
+      mBtn.className = `relative flex flex-col items-center justify-center gap-1 text-[10px] ${
+        t === tab ? 'font-bold text-teal-700' : 'font-medium text-slate-400 hover:text-slate-700'
       } cursor-pointer`;
     }
   });
 
+  if (tab === 'dashboard') renderDashboardModule();
   if (tab === 'morpheme') renderMorphemeModule();
   if (tab === 'vocab') renderVocabModule();
   if (tab === 'clinical') renderClinicalModule();
@@ -274,7 +300,16 @@ if (typeof window !== 'undefined') {
     syncStateToCloud,
     signInWithGoogle,
     signOutFirebase,
+    // Tab 0: 學習總覽首頁
+    renderDashboardModule,
+    openLevelInVocab,
+    openLevelSelfQuiz,
+    openQuickEhrReading,
+    openQuickContextPractice,
+    openQuickDailyCheckin,
+    openQuickMistakes,
     // Tab 1: 字根學習
+    switchStageDetailTab,
     openVocabQuickListModal,
     onVocabModalSearchInput,
     clearVocabModalSearch,
@@ -428,7 +463,7 @@ function bootstrapApp() {
     pickRandomMorphemeWord(true);
   }
   updateGlobalChrome();
-  switchTab(appState.activeTab || 'morpheme');
+  switchTab(appState.activeTab || 'dashboard');
   refreshIcons();
   initFirebaseCloudSync();
 

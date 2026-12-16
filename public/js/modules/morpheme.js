@@ -404,6 +404,30 @@ export function selectMorphemePart(idx) {
   renderMorphemeStage();
 }
 
+let stageDetailTab = 'patient'; // 'patient' | 'clinical'
+
+export function switchStageDetailTab(tab) {
+  stageDetailTab = tab === 'clinical' ? 'clinical' : 'patient';
+  const pPanel = document.getElementById('stage-detail-patient');
+  const cPanel = document.getElementById('stage-detail-clinical');
+  const pBtn = document.getElementById('stage-tab-patient');
+  const cBtn = document.getElementById('stage-tab-clinical');
+  if (pPanel) pPanel.classList.toggle('hidden', stageDetailTab !== 'patient');
+  if (cPanel) cPanel.classList.toggle('hidden', stageDetailTab !== 'clinical');
+  if (pBtn) {
+    pBtn.className =
+      stageDetailTab === 'patient'
+        ? 'px-3 py-1 rounded-md font-bold bg-white text-slate-900 shadow-2xs transition cursor-pointer'
+        : 'px-3 py-1 rounded-md font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer';
+  }
+  if (cBtn) {
+    cBtn.className =
+      stageDetailTab === 'clinical'
+        ? 'px-3 py-1 rounded-md font-bold bg-white text-slate-900 shadow-2xs transition cursor-pointer'
+        : 'px-3 py-1 rounded-md font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer';
+  }
+}
+
 export function renderMorphemeStage() {
   const list = getFilteredMorphemeWords();
   const word = list.find((w) => w.id === appState.selectedWordId) || list[0] || VOCAB_BANK[0];
@@ -413,28 +437,28 @@ export function renderMorphemeStage() {
   // 自動記錄「已讀過」軌跡（與「真正學會」清楚區隔）
   markWordViewed(word.id);
 
-  // Level Filter Chips (Lv.1 / Lv.2 / Lv.3)
-  const levelChipsEl = document.getElementById('morpheme-level-chips');
-  if (levelChipsEl) {
-    const curLv = String(appState.morphemeLevelFilter || 'all');
-    const lvOptions = [
-      { id: 'all', label: `全部程度 (${VOCAB_BANK.length})` },
-      { id: '1', label: `Lv.1 基礎 (${VOCAB_BANK.filter((w) => w.level === 1).length})` },
-      { id: '2', label: `Lv.2 專科 (${VOCAB_BANK.filter((w) => w.level === 2).length})` },
-      { id: '3', label: `Lv.3 進階 (${VOCAB_BANK.filter((w) => w.level === 3).length})` }
-    ];
-    levelChipsEl.innerHTML = lvOptions
-      .map(
-        (opt) => `
-          <button onclick="setMorphemeLevel('${opt.id}')"
-            class="px-3 py-1 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-              curLv === opt.id
-                ? 'bg-teal-600 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-            }">${opt.label}</button>
-        `
-      )
+  // Clean Level Select Dropdown
+  const curLv = String(appState.morphemeLevelFilter || 'all');
+  const lvOptions = [
+    { id: 'all', label: `全部程度 (${VOCAB_BANK.length})` },
+    { id: '1', label: `Lv.1 基礎 (${VOCAB_BANK.filter((w) => w.level === 1).length})` },
+    { id: '2', label: `Lv.2 專科 (${VOCAB_BANK.filter((w) => w.level === 2).length})` },
+    { id: '3', label: `Lv.3 進階 (${VOCAB_BANK.filter((w) => w.level === 3).length})` }
+  ];
+  const levelSelectEl = document.getElementById('morpheme-level-select');
+  if (levelSelectEl) {
+    levelSelectEl.innerHTML = lvOptions
+      .map((opt) => `<option value="${opt.id}" ${curLv === opt.id ? 'selected' : ''}>${opt.label}</option>`)
       .join('');
+  }
+
+  // Clean Dept Select Dropdown
+  const deptSelectEl = document.getElementById('morpheme-dept-select');
+  if (deptSelectEl) {
+    deptSelectEl.innerHTML = DEPARTMENTS.map((d) => {
+      const count = d === '全部' ? VOCAB_BANK.length : VOCAB_BANK.filter((w) => w.department === d).length;
+      return `<option value="${d}" ${appState.morphemeDeptFilter === d ? 'selected' : ''}>${d} (${count})</option>`;
+    }).join('');
   }
 
   // Update Random Mode Toggle Button
@@ -442,25 +466,11 @@ export function renderMorphemeStage() {
   const rndLabel = document.getElementById('morpheme-random-label');
   if (rndBtn && rndLabel) {
     const isRnd = Boolean(appState.morphemeRandomMode);
-    rndLabel.textContent = isRnd ? '隨機順序：開' : '隨機順序：關';
+    rndLabel.textContent = isRnd ? '隨機：開' : '順序';
     rndBtn.className = isRnd
-      ? 'px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-700 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer'
-      : 'px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer';
+      ? 'px-2.5 py-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-700 text-xs font-semibold flex items-center gap-1 transition cursor-pointer'
+      : 'px-2.5 py-1.5 rounded-lg border border-slate-200/80 bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-semibold flex items-center gap-1 transition cursor-pointer';
   }
-
-  // Department Filter Chips
-  document.getElementById('morpheme-dept-chips').innerHTML = DEPARTMENTS.map((d) => {
-    const count =
-      d === '全部' ? VOCAB_BANK.length : VOCAB_BANK.filter((w) => w.department === d).length;
-    return `
-      <button onclick="setMorphemeDept('${d}')"
-        class="px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-          appState.morphemeDeptFilter === d
-            ? 'bg-slate-900 text-white'
-            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-        }">${d} (${count})</button>
-    `;
-  }).join('');
 
   // Quick Term Dropdown
   document.getElementById('morpheme-term-select').innerHTML = list
@@ -635,6 +645,7 @@ export function renderMorphemeStage() {
       .join('');
   }
 
+  switchStageDetailTab(stageDetailTab);
   refreshIcons();
 }
 

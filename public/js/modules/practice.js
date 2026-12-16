@@ -608,6 +608,15 @@ export function endDailyQuiz() {
 
 function renderDailyQuizArena() {
   const el = document.getElementById('quiz-arena');
+  const launcherEl = document.getElementById('practice-mode-launcher');
+  const isBusy = Boolean(dailyQuiz.active || duelState.active || selfQuizOpen);
+  if (launcherEl) {
+    launcherEl.classList.toggle('hidden', isBusy);
+  }
+  if (el) {
+    el.classList.toggle('hidden', !isBusy && !(dailyQuiz.questions.length > 0 && dailyQuiz.idx > 0));
+  }
+
   if (duelState.active) {
     if (duelState.view === 'play') renderConfusableDuel();
     else if (duelState.view === 'summary') renderConfusableDuelSummary();

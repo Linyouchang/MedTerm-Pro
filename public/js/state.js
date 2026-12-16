@@ -205,8 +205,8 @@ export const BADGES = [
 
 export function buildInitialState() {
   return {
-    activeTab: 'morpheme',
-    morphemeSub: 'builder',
+    activeTab: 'dashboard',
+    morphemeSub: 'dissect',
     clinicalSub: 'abbr',
     selectedWordId: 'gastroenteritis',
     morphemeDeptFilter: '全部',
@@ -980,17 +980,15 @@ export function updateGlobalChrome() {
 
   // 教師端導覽列顯隱控制（依角色自動切換學生端／教師端）
   const isTeacher = appState.role === 'teacher';
-  ['nav-desktop-teacher', 'nav-tablet-teacher', 'nav-mobile-teacher'].forEach((navId) => {
+  const teacherSec = document.getElementById('nav-section-teacher');
+  if (teacherSec) teacherSec.classList.toggle('hidden', !isTeacher);
+  ['nav-desktop-teacher', 'nav-tablet-teacher'].forEach((navId) => {
     const el = document.getElementById(navId);
     if (el) el.classList.toggle('hidden', !isTeacher);
   });
-  const mobileNav = document.getElementById('mobile-bottom-nav');
-  if (mobileNav) {
-    mobileNav.classList.toggle('grid-cols-7', isTeacher);
-    mobileNav.classList.toggle('grid-cols-6', !isTeacher);
-  }
   const roleBadge = document.getElementById('header-role-badge');
   if (roleBadge) {
     roleBadge.classList.toggle('hidden', !isTeacher);
+    roleBadge.classList.toggle('flex', isTeacher);
   }
 }

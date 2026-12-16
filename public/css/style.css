@@ -1,16 +1,58 @@
 /* ==========================================================================
-   MedTerm Pro — Custom Styles & Micro-Interactions
-   Works alongside Tailwind CSS CDN
+   MedTerm Pro — Clinical Minimalist UI Design System
+   Clean hierarchy, generous whitespace, calm clinical teal + slate palette
    ========================================================================== */
 
-body {
-  font-family: 'Inter', 'Noto Sans TC', sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
-  -webkit-tap-highlight-color: transparent;
+:root {
+  --canvas: #f5f7fa;
+  --surface: #ffffff;
+  --surface-subtle: #f8fafc;
+  --border-hairline: rgba(15, 23, 42, 0.08);
+  --primary: #0f766e;
+  --primary-soft: #f0fdfa;
 }
 
-/* Hide scrollbar for clean horizontal filter rails */
+body {
+  font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--canvas);
+  color: #0f172a;
+  -webkit-tap-highlight-color: transparent;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Crisp elevated surface cards */
+.surface-card {
+  background: var(--surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 4px 14px -6px rgba(15, 23, 42, 0.04);
+}
+
+.surface-card-interactive {
+  background: var(--surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 1rem;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.surface-card-interactive:hover {
+  border-color: rgba(15, 118, 110, 0.35);
+  box-shadow: 0 8px 20px -10px rgba(15, 118, 110, 0.18);
+  transform: translateY(-1px);
+}
+
+/* Sidebar section headings */
+.nav-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  padding: 0.75rem 0.85rem 0.3rem;
+}
+
+/* Hide scrollbar for clean horizontal rails */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -129,7 +171,7 @@ body {
   padding: 1px 3px;
 }
 .ehr-sentence-span:hover {
-  background-color: rgba(13, 148, 136, 0.08);
+  background-color: rgba(15, 118, 110, 0.08);
 }
 .ehr-sentence-active {
   background-color: #fef08a !important;

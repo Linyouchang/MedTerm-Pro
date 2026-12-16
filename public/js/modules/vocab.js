@@ -33,41 +33,29 @@ function escapeHtml(str) {
 }
 
 export function renderVocabModule() {
-  // Level Filter Chips (Lv.1 / Lv.2 / Lv.3)
-  const lvEl = document.getElementById('vocab-level-chips');
-  if (lvEl) {
-    const curLv = String(appState.vocabLevelFilter || 'all');
-    const lvBtns = [
-      { id: 'all', label: `全部程度 (${VOCAB_BANK.length})` },
-      { id: '1', label: `Lv.1 基礎 (${VOCAB_BANK.filter((w) => w.level === 1).length})` },
-      { id: '2', label: `Lv.2 專科 (${VOCAB_BANK.filter((w) => w.level === 2).length})` },
-      { id: '3', label: `Lv.3 進階 (${VOCAB_BANK.filter((w) => w.level === 3).length})` }
-    ];
-    lvEl.innerHTML = lvBtns
-      .map(
-        (b) => `
-          <button onclick="setVocabLevel('${b.id}')"
-            class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
-              curLv === b.id
-                ? 'bg-teal-600 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-            }">${b.label}</button>
-        `
-      )
+  // Clean Level Select Dropdown
+  const curLv = String(appState.vocabLevelFilter || 'all');
+  const lvOpts = [
+    { id: 'all', label: `全部程度 (${VOCAB_BANK.length})` },
+    { id: '1', label: `Lv.1 基礎 (${VOCAB_BANK.filter((w) => w.level === 1).length})` },
+    { id: '2', label: `Lv.2 專科 (${VOCAB_BANK.filter((w) => w.level === 2).length})` },
+    { id: '3', label: `Lv.3 進階 (${VOCAB_BANK.filter((w) => w.level === 3).length})` }
+  ];
+  const lvSelect = document.getElementById('vocab-level-select');
+  if (lvSelect) {
+    lvSelect.innerHTML = lvOpts
+      .map((o) => `<option value="${o.id}" ${curLv === o.id ? 'selected' : ''}>${o.label}</option>`)
       .join('');
   }
 
-  document.getElementById('vocab-dept-chips').innerHTML = DEPARTMENTS.map((d) => {
-    const active = appState.vocabDeptFilter === d;
-    const count =
-      d === '全部' ? VOCAB_BANK.length : VOCAB_BANK.filter((w) => w.department === d).length;
-    return `
-      <button onclick="setVocabDept('${d}')"
-        class="px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-          active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
-        }">${d} (${count})</button>
-    `;
-  }).join('');
+  // Clean Dept Select Dropdown
+  const deptSelect = document.getElementById('vocab-dept-select');
+  if (deptSelect) {
+    deptSelect.innerHTML = DEPARTMENTS.map((d) => {
+      const count = d === '全部' ? VOCAB_BANK.length : VOCAB_BANK.filter((w) => w.department === d).length;
+      return `<option value="${d}" ${appState.vocabDeptFilter === d ? 'selected' : ''}>${d} (${count})</option>`;
+    }).join('');
+  }
 
   // 相容舊版 mastery filter 值並升級為四階篩選
   const curFilter =
@@ -82,8 +70,8 @@ export function renderVocabModule() {
     if (!btn) return;
     btn.className =
       curFilter === k
-        ? 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-2xs transition cursor-pointer whitespace-nowrap'
-        : 'px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer whitespace-nowrap';
+        ? 'px-2.5 py-1 rounded-md text-xs font-bold bg-white text-slate-900 shadow-2xs transition cursor-pointer whitespace-nowrap'
+        : 'px-2.5 py-1 rounded-md text-xs font-semibold text-slate-500 hover:text-slate-800 transition cursor-pointer whitespace-nowrap';
   });
 
   renderVocabList();
@@ -226,61 +214,58 @@ export function renderVocabList() {
           : 'border-slate-200/80';
 
       return `
-        <div class="bg-white rounded-2xl border ${cardBorder} p-4 flex flex-col justify-between gap-3 hover:border-teal-300 transition">
+        <div class="surface-card-interactive p-4 flex flex-col justify-between gap-3 ${st.verified ? 'border-emerald-200/90' : ''}">
           <div class="space-y-2.5">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5 mb-1">
-                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-extrabold ${lvMeta.badgeCls}">${lvMeta.code}</span>
-                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold">${escapeHtml(w.department)}</span>
+                <div class="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium mb-1">
+                  <span class="font-bold text-slate-600">${lvMeta.code}</span>
+                  <span>·</span>
+                  <span>${escapeHtml(w.department)}</span>
+                  <span>·</span>
                   ${statusBadge}
                 </div>
-                <div class="font-bold text-base text-slate-900 break-words">${escapeHtml(w.term)}</div>
-                <div class="flex flex-wrap items-center gap-2 mt-0.5">
-                  <span class="text-sm font-semibold text-teal-700">${escapeHtml(w.chinese)}</span>
-                  <span class="text-[11px] font-mono text-slate-400">${escapeHtml(w.ipa)}</span>
-                </div>
+                <div class="font-bold text-base text-slate-900 break-words leading-snug">${escapeHtml(w.term)}</div>
+                <div class="text-sm font-semibold text-teal-700 mt-0.5">${escapeHtml(w.chinese)}</div>
               </div>
-              <button onclick="speakVocabCard('${w.id}', '${safeTerm}')" class="w-9 h-9 rounded-xl bg-slate-50 hover:bg-teal-50 text-slate-600 hover:text-teal-700 flex items-center justify-center shrink-0 transition cursor-pointer" title="美式發音（自動記錄為已讀過）">
+              <button onclick="speakVocabCard('${w.id}', '${safeTerm}')" class="w-8 h-8 rounded-lg bg-slate-50 hover:bg-teal-50 text-slate-500 hover:text-teal-700 flex items-center justify-center shrink-0 transition cursor-pointer" title="美式發音（自動記錄為已讀過）">
                 <i data-lucide="volume-2" class="w-4 h-4"></i>
               </button>
             </div>
 
-            <div class="flex flex-wrap gap-1.5">${pills}</div>
+            <div class="flex flex-wrap gap-1">${pills}</div>
 
             ${
               w.plainTerm
-                ? `<div class="text-[11px] bg-amber-50/70 border border-amber-100 rounded-lg px-2.5 py-1.5 text-amber-950">
-                     <span class="font-extrabold text-amber-700">💬 對病人白話：</span>${escapeHtml(w.plainTerm.zh)}
+                ? `<div class="text-xs text-slate-600 leading-relaxed">
+                     <span class="text-amber-700 font-semibold">白話：</span>${escapeHtml(w.plainTerm.zh)}
                    </div>`
                 : ''
             }
 
-            <p class="text-xs text-slate-600 leading-relaxed bg-slate-50 rounded-lg px-2.5 py-2 border border-slate-100">
+            <p class="text-xs text-slate-500 leading-relaxed bg-slate-50/80 rounded-lg px-2.5 py-2">
               ${highlightTermInSentence(w.exampleSentence, w.term, 'highlight')}
             </p>
-
-            <!-- 雙軌驗證燈號 -->
-            <div class="flex items-center gap-2 text-[11px]">
-              <span class="px-2 py-0.5 rounded-md font-bold ${st.wordPassed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-50 text-slate-400 border border-slate-200'}">字根單字題 ${st.wordPassed ? '✓' : '○'}</span>
-              <span class="px-2 py-0.5 rounded-md font-bold ${st.contextPassed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-50 text-slate-400 border border-slate-200'}">情境應用題 ${st.contextPassed ? '✓' : '○'}</span>
-            </div>
           </div>
 
           <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
-            <button onclick="startSingleWordVerifyQuiz('${w.id}')"
-              class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                st.verified
-                  ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                  : 'bg-teal-50 text-teal-700 hover:bg-teal-100'
-              }">
-              <i data-lucide="${st.verified ? 'award' : 'shield-check'}" class="w-3.5 h-3.5"></i>
-              <span>${st.verified ? '複習驗證' : '測驗驗證'}</span>
-            </button>
-            <button onclick="jumpToMorpheme('${w.id}')"
-              class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-teal-700 text-white text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
-              <i data-lucide="blocks" class="w-3.5 h-3.5"></i> 拆解字根
-            </button>
+            <span class="text-[11px] font-semibold text-slate-400">
+              字根 ${st.wordPassed ? '<span class="text-emerald-600 font-bold">✓</span>' : '○'} · 情境 ${st.contextPassed ? '<span class="text-emerald-600 font-bold">✓</span>' : '○'}
+            </span>
+            <div class="flex items-center gap-1.5">
+              <button onclick="startSingleWordVerifyQuiz('${w.id}')"
+                class="px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  st.verified
+                    ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    : 'bg-teal-50 text-teal-700 hover:bg-teal-100'
+                }">
+                ${st.verified ? '複習' : '驗證'}
+              </button>
+              <button onclick="jumpToMorpheme('${w.id}')"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold transition cursor-pointer">
+                拆解
+              </button>
+            </div>
           </div>
         </div>
       `;
