@@ -202,7 +202,7 @@ function renderRoleAndClassCard() {
   const isTeacher = appState.role === 'teacher';
 
   el.innerHTML = `
-    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div class="space-y-3.5">
       <div class="space-y-1">
         <div class="flex items-center gap-2 flex-wrap">
           <h2 class="font-bold text-base text-slate-900">🏫 班級歸屬與師生端角色設定</h2>
@@ -215,15 +215,18 @@ function renderRoleAndClassCard() {
         <p class="text-xs text-slate-500">學生填寫所屬班級代碼後，學習進度將自動彙整至教師後台；教師輸入授權碼即可解鎖「教師後台」管理介面。</p>
       </div>
 
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        <div class="flex items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-3 pt-1">
+        <div class="flex items-center gap-2">
+          <label for="input-class-code" class="text-xs font-semibold text-slate-600 shrink-0">所屬班級：</label>
           <input type="text" id="input-class-code" value="${escapeHtmlBasic(appState.classCode || 'NURS114A')}"
             placeholder="班級代碼（如 NURS114A）"
-            class="w-36 px-3 py-2 text-xs font-mono font-bold uppercase rounded-xl border border-slate-200 focus:outline-none focus:border-teal-500" />
-          <button onclick="saveClassCodeFromProfile()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer shrink-0">
+            class="w-32 px-3 py-2 text-xs font-mono font-bold uppercase rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-teal-500" />
+          <button onclick="saveClassCodeFromProfile()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer shrink-0">
             儲存班級
           </button>
         </div>
+
+        <span class="hidden sm:inline text-slate-200">|</span>
 
         ${
           isTeacher
@@ -238,10 +241,11 @@ function renderRoleAndClassCard() {
               </div>
             `
             : `
-              <div class="flex items-center gap-1.5">
-                <input type="password" id="input-teacher-code" placeholder="教師授權碼"
-                  class="w-36 px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-500" />
-                <button onclick="handleActivateTeacher()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
+              <div class="flex items-center gap-2">
+                <label for="input-teacher-code" class="text-xs font-semibold text-slate-600 shrink-0">教師切換：</label>
+                <input type="password" id="input-teacher-code" placeholder="輸入教師授權碼"
+                  class="w-52 px-3 py-2 text-xs font-mono font-semibold rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:outline-none focus:border-indigo-500" />
+                <button onclick="handleActivateTeacher()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer shrink-0">
                   切換教師端
                 </button>
               </div>

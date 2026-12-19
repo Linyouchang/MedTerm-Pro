@@ -954,12 +954,12 @@ export function updateGlobalChrome() {
   if (hPill && hText && hShort) {
     if (checked) {
       hPill.className =
-        'flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white';
+        'lg:hidden flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white';
       hText.textContent = '今日已簽到 ✓';
       hShort.textContent = '已簽到';
     } else {
       hPill.className =
-        'flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer bg-teal-600 hover:bg-teal-700 text-white';
+        'lg:hidden flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold whitespace-nowrap transition cursor-pointer bg-teal-600 hover:bg-teal-700 text-white';
       hText.textContent = `今日練習 ${dailyCount}/5`;
       hShort.textContent = `${dailyCount}/5`;
     }

@@ -204,11 +204,10 @@
             <span id="mobile-xp-text">0 XP</span>
           </button>
 
-          <!-- Hidden legacy status anchors kept synced smoothly -->
-          <span id="header-streak-num" class="hidden">0</span>
-          <button onclick="switchTab('practice')" id="header-checkin-pill" class="hidden">
-            <span id="header-checkin-text"></span>
-            <span id="header-checkin-short"></span>
+          <!-- Mobile/Tablet Check-in Pill (Hidden on lg where sidebar already shows it) -->
+          <button onclick="switchTab('practice')" id="header-checkin-pill" class="lg:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-teal-600 text-white cursor-pointer">
+            <span id="header-checkin-text" class="hidden sm:inline">今日練習 0/5</span>
+            <span id="header-checkin-short" class="sm:hidden">0/5</span>
           </button>
 
           <!-- Teacher Mode Quick Pill (Only shown for teacher role) -->
